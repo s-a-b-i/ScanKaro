@@ -86,11 +86,9 @@ export default function RootLayout() {
         <Stack.Screen name="card" />
         <Stack.Screen name="trash" />
         <Stack.Screen name="duplicates" />
-        <Stack.Screen name="id-photo" />
         <Stack.Screen name="restore-photo" />
         <Stack.Screen name="translate" />
         <Stack.Screen name="locker" />
-        <Stack.Screen name="passport-camera" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="card-maker" />
         <Stack.Screen name="card-details" />
         <Stack.Screen name="document/[id]" />

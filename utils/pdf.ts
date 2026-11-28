@@ -402,29 +402,6 @@ export async function imagesToSheets(imageUris: string[], title: string, perShee
   return savePdf(doc, `${title} (print)`);
 }
 
-/**
- * One image placed at its true physical size (e.g. a 4 x 6 inch ID-photo sheet), centred
- * on an A4 page. Unlike imagesToSheets it never scales to fill the paper, so a 35 x 45 mm
- * photo prints at 35 x 45 mm.
- */
-export async function imageAtTrueSize(
-  imageUri: string,
-  widthInches: number,
-  heightInches: number,
-  title: string,
-): Promise<PdfFile> {
-  const doc = await PDFDocument.create();
-  doc.setTitle(title);
-  doc.setProducer('ScanKaro');
-  const [pageW, pageH] = PAGE_POINTS.a4;
-  const w = widthInches * 72;
-  const h = heightInches * 72;
-  const image = await doc.embedJpg(await new File(imageUri).bytes());
-  const page = doc.addPage([pageW, pageH]);
-  page.drawImage(image, { x: (pageW - w) / 2, y: (pageH - h) / 2, width: w, height: h });
-  return savePdf(doc, title);
-}
-
 export type PdfInfo = { title: string; author: string; subject: string; keywords: string };
 
 /** Reads the document properties shown by PDF readers (File > Properties). */
