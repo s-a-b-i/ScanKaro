@@ -1,16 +1,18 @@
 import { File } from 'expo-file-system';
 import { useRouter } from 'expo-router';
 import { ComponentProps, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AmbientWash } from '../components/AmbientWash';
+import { Enter } from '../components/motion';
 import { Icon } from '../components/Icon';
 import { GlassBackground } from '../components/Glass';
 import { KeyboardAvoid } from '../components/KeyboardAvoid';
 import { SearchField } from '../components/SearchField';
 import { LoadingOverlay } from '../components/LoadingOverlay';
-import { useTabBarInset } from '../components/ui';
-import { pastel, PastelName } from '../constants/pastel';
+import { shadows, useTabBarInset } from '../components/ui';
+import type { PastelName } from '../constants/pastel';
 import { useTheme } from '../constants/theme';
 import { goBackOr } from '../utils/navigation';
 import {
@@ -103,29 +105,50 @@ type Tool = {
   onPress: () => void | Promise<void>;
 };
 
-/** One tool in the 4-column grid: tonal circle icon with a short label under it. */
-function ToolCell({ tool }: { tool: Tool }) {
+const COLS = 4;
+
+/**
+ * Hairline grid: each section is one white panel split by fine lines into a 4-column grid of
+ * bare icons with a short label (no icon chips). Pressing a cell tints it softly.
+ */
+function ToolGrid({ items }: { items: Tool[] }) {
   const { isDark } = useTheme();
+  const line = isDark ? 'rgba(255,255,255,0.07)' : '#EBF1F7';
+  const rows = Math.ceil(items.length / COLS);
+  // Blank cells finish the last row so the lines line up.
+  const cells: (Tool | null)[] = [...items, ...Array(rows * COLS - items.length).fill(null)];
   return (
-    <Pressable
-      onPress={tool.onPress}
-      accessibilityRole="button"
-      accessibilityLabel={tool.label}
-      className="w-1/4 items-center px-1 pb-4 pt-2 active:opacity-60"
-    >
-      <View
-        className="h-[52px] w-[52px] items-center justify-center rounded-full"
-        style={{ backgroundColor: pastel(tool.color, isDark) }}
-      >
-        <Icon name={tool.icon} size={24} className="text-on-surface" />
-      </View>
-      <Text
-        className="mt-2 text-center font-inter-medium text-[12.5px] leading-[16px] text-on-surface"
-        numberOfLines={2}
-      >
-        {tool.label}
-      </Text>
-    </Pressable>
+    <View className="flex-row flex-wrap overflow-hidden rounded-[22px] bg-surface-container-lowest" style={shadows.soft}>
+      {cells.map((tool, i) => {
+        const lastCol = i % COLS === COLS - 1;
+        const lastRow = Math.floor(i / COLS) === rows - 1;
+        const edges = {
+          width: '25%' as const,
+          borderRightWidth: lastCol ? 0 : StyleSheet.hairlineWidth * 2,
+          borderBottomWidth: lastRow ? 0 : StyleSheet.hairlineWidth * 2,
+          borderColor: line,
+        };
+        if (!tool) return <View key={`blank-${i}`} style={edges} />;
+        return (
+          <Pressable
+            key={tool.key}
+            onPress={tool.onPress}
+            accessibilityRole="button"
+            accessibilityLabel={tool.label}
+            className="items-center px-1 pb-3.5 pt-4 active:bg-primary-container"
+            style={edges}
+          >
+            <Icon name={tool.icon} size={25} className="text-primary" />
+            <Text
+              className="mt-2 text-center font-inter-medium text-[12px] leading-[15px] text-on-surface"
+              numberOfLines={2}
+            >
+              {tool.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -617,7 +640,7 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
     { key: 'scan', label: 'Scan to PDF', icon: 'document-scanner', color: 'blue', section: 'Scan', keywords: 'camera pdf', onPress: () => startScan() },
     { key: 'id', label: 'ID cards', icon: 'badge', color: 'green', section: 'Scan', keywords: 'cnic passport license', onPress: () => scanMode('id') },
     { key: 'ocr', label: 'Extract text', icon: 'text-snippet', color: 'yellow', section: 'Scan', keywords: 'ocr copy', onPress: () => pickDoc('ocr') },
-    { key: 'passport', label: 'Passport photo', icon: 'face', color: 'blue', section: 'Scan', keywords: 'passport visa id photo camera picture', onPress: () => router.push({ pathname: '/passport-camera', params: { size: 'passport' } }) },
+    { key: 'passport', label: 'Passport photo', icon: 'face', color: 'blue', section: 'Scan', keywords: 'passport visa id photo camera picture', onPress: () => router.push({ pathname: '/scan', params: { mode: 'idphoto', size: 'passport' } }) },
     { key: 'idphoto', label: 'ID photo', icon: 'portrait', color: 'pink', section: 'Scan', keywords: 'passport visa picture print sheet', onPress: () => router.push('/id-photo') },
     { key: 'translate', label: 'Translate photo', icon: 'translate', color: 'blue', section: 'Scan', keywords: 'urdu language', onPress: () => router.push('/translate') },
     { key: 'translateDoc', label: 'Translate doc', icon: 'g-translate', color: 'green', section: 'Scan', keywords: 'urdu language document', onPress: () => pickDoc('translate') },
@@ -628,7 +651,7 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
     { key: 'receipt', label: 'Receipt', icon: 'receipt-long', color: 'yellow', section: 'Scan', keywords: 'bill', onPress: () => scanMode('receipt') },
     { key: 'card', label: 'Scan card', icon: 'contact-page', color: 'pink', section: 'Scan', keywords: 'business contact visiting', onPress: () => scanMode('card') },
     { key: 'cardMaker', label: 'Card maker', icon: 'badge', color: 'yellow', section: 'Utilities', keywords: 'business card visiting design create make', onPress: () => router.push('/card-maker') },
-    { key: 'qr', label: 'QR scanner', icon: 'qr-code-scanner', color: 'blue', section: 'Scan', keywords: 'barcode wifi', onPress: () => router.push('/qr') },
+    { key: 'qr', label: 'QR scanner', icon: 'qr-code-scanner', color: 'blue', section: 'Scan', keywords: 'barcode wifi', onPress: () => router.push({ pathname: '/scan', params: { mode: 'qr' } }) },
     // Import
     { key: 'img2pdf', label: 'Images to PDF', icon: 'picture-as-pdf', color: 'yellow', section: 'Import', keywords: 'photos jpg', onPress: () => handleImagesToPdf() },
     { key: 'importImg', label: 'Import images', icon: 'photo-library', color: 'green', section: 'Import', keywords: 'gallery photos', onPress: () => handleImportImages() },
@@ -692,6 +715,7 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
 
   return (
     <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+      <AmbientWash />
       <LoadingOverlay visible={!!busy} message={busy ?? ''} />
 
       {inTab ? (
@@ -715,7 +739,7 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
         showsVerticalScrollIndicator={false}
       >
         <Text className="mt-2 font-inter-semibold text-[34px] leading-[40px] tracking-[-1px] text-on-surface">
-          {inTab ? 'Tools' : 'PDF tools'}
+          Tools
         </Text>
 
         <View className="mb-3 mt-4">
@@ -740,10 +764,10 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
                 className={`h-9 justify-center rounded-full px-4 ${
-                  active ? 'bg-on-surface' : 'border border-outline-variant/70'
+                  active ? 'bg-primary' : 'bg-surface-container-lowest'
                 }`}
               >
-                <Text className={`font-inter-semibold text-[14px] ${active ? 'text-surface' : 'text-on-surface'}`}>
+                <Text className={`font-inter-semibold text-[14px] ${active ? 'text-on-primary' : 'text-on-surface'}`}>
                   {name}
                 </Text>
               </Pressable>
@@ -758,17 +782,13 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
             <Text className="mt-1 font-inter text-[14px] text-on-surface-variant">Try another word, like "PDF" or "scan".</Text>
           </View>
         ) : (
-          visibleSections.map(({ section, items }) => (
-            <View key={section} className="mb-3">
-              <Text accessibilityRole="header" className="mb-1 mt-2 font-inter-semibold text-[17px] text-on-surface">
+          visibleSections.map(({ section, items }, i) => (
+            <Enter key={section} index={i + 1} style={{ marginBottom: 18 }}>
+              <Text accessibilityRole="header" className="mb-2.5 mt-2 font-inter-bold text-[17px] text-on-surface">
                 {section}
               </Text>
-              <View className="-mx-1 flex-row flex-wrap">
-                {items.map((tool) => (
-                  <ToolCell key={tool.key} tool={tool} />
-                ))}
-              </View>
-            </View>
+              <ToolGrid items={items} />
+            </Enter>
           ))
         )}
       </ScrollView>
@@ -802,9 +822,9 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
             />
             <Pressable
               onPress={() => void handleExtract()}
-              className="mt-4 h-14 items-center justify-center rounded-full bg-on-surface active:opacity-85"
+              className="mt-4 h-14 items-center justify-center rounded-full bg-primary active:opacity-85"
             >
-              <Text className="font-inter-semibold text-[17px] text-surface">Extract</Text>
+              <Text className="font-inter-semibold text-[17px] text-on-primary">Extract</Text>
             </Pressable>
           </View>
         </KeyboardAvoid>
@@ -945,9 +965,9 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
 
             <Pressable
               onPress={() => void handleEditApply()}
-              className="mt-4 h-14 items-center justify-center rounded-full bg-on-surface active:opacity-85"
+              className="mt-4 h-14 items-center justify-center rounded-full bg-primary active:opacity-85"
             >
-              <Text className="font-inter-semibold text-[17px] text-surface">
+              <Text className="font-inter-semibold text-[17px] text-on-primary">
                 {edit ? EDIT_TITLES[edit.kind].action : ''}
               </Text>
             </Pressable>
@@ -1064,12 +1084,12 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
               <Pressable
                 onPress={() => void createPdfFromReview()}
                 disabled={!review?.length}
-                className={`mt-5 h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85 ${
+                className={`mt-5 h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85 ${
                   review?.length ? '' : 'opacity-40'
                 }`}
               >
-                <Icon name="picture-as-pdf" size={20} className="text-surface" />
-                <Text className="font-inter-semibold text-[17px] text-surface">Create PDF</Text>
+                <Icon name="picture-as-pdf" size={20} className="text-on-primary" />
+                <Text className="font-inter-semibold text-[17px] text-on-primary">Create PDF</Text>
               </Pressable>
             </View>
           </View>
@@ -1155,8 +1175,8 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
                 const last = index === mergeList.length - 1;
                 return (
                   <View key={`${item.uri}-${index}`} className="mb-2 flex-row items-center gap-2 rounded-2xl bg-surface-container p-2.5">
-                    <View className="h-7 min-w-7 items-center justify-center rounded-full bg-on-surface px-1.5">
-                      <Text className="font-inter-semibold text-[12px] text-surface">{index + 1}</Text>
+                    <View className="h-7 min-w-7 items-center justify-center rounded-full bg-primary px-1.5">
+                      <Text className="font-inter-semibold text-[12px] text-on-primary">{index + 1}</Text>
                     </View>
                     <Icon name="picture-as-pdf" size={20} className="text-[#e5484d]" />
                     <Text className="min-w-0 flex-1 font-inter-semibold text-[14px] text-on-surface" numberOfLines={1}>
@@ -1201,12 +1221,12 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
               <Pressable
                 onPress={() => void runMerge()}
                 disabled={(mergeList?.length ?? 0) < 2}
-                className={`mt-5 h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85 ${
+                className={`mt-5 h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85 ${
                   (mergeList?.length ?? 0) < 2 ? 'opacity-40' : ''
                 }`}
               >
-                <Icon name="merge-type" size={20} className="text-surface" />
-                <Text className="font-inter-semibold text-[17px] text-surface">Merge PDFs</Text>
+                <Icon name="merge-type" size={20} className="text-on-primary" />
+                <Text className="font-inter-semibold text-[17px] text-on-primary">Merge PDFs</Text>
               </Pressable>
             </View>
           </View>
@@ -1224,8 +1244,8 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
             <GlassBackground radius={32} variant="sheet" topOnly />
             <View className="mb-4 h-1 w-10 self-center rounded-full bg-outline-variant" />
             <View className="mb-4 flex-row items-center gap-3">
-              <View className="h-11 w-11 items-center justify-center rounded-full bg-on-surface">
-                <Icon name="check" size={24} className="text-surface" />
+              <View className="h-11 w-11 items-center justify-center rounded-full bg-primary">
+                <Icon name="check" size={24} className="text-on-primary" />
               </View>
               <Text className="flex-1 font-inter-semibold text-[22px] tracking-[-0.4px] text-on-surface">
                 {results && results.length > 1 ? `${results.length} PDFs ready` : 'Your PDF is ready'}
@@ -1288,10 +1308,10 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
                   <Pressable
                     onPress={() => void share(file)}
                     hitSlop={6}
-                    className="h-10 flex-row items-center gap-1 rounded-full bg-on-surface px-3.5 active:opacity-80"
+                    className="h-10 flex-row items-center gap-1 rounded-full bg-primary px-3.5 active:opacity-80"
                   >
-                    <Icon name="ios-share" size={16} className="text-surface" />
-                    <Text className="font-inter-semibold text-[13px] text-surface">Share</Text>
+                    <Icon name="ios-share" size={16} className="text-on-primary" />
+                    <Text className="font-inter-semibold text-[13px] text-on-primary">Share</Text>
                   </Pressable>
                 </View>
               ))}
@@ -1304,10 +1324,10 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
               {results && results.length > 1 ? (
                 <Pressable
                   onPress={() => void saveResults(results)}
-                  className="h-14 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85"
+                  className="h-14 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85"
                 >
-                  <Icon name="download" size={20} className="text-surface" />
-                  <Text className="font-inter-semibold text-[17px] text-surface">Save all</Text>
+                  <Icon name="download" size={20} className="text-on-primary" />
+                  <Text className="font-inter-semibold text-[17px] text-on-primary">Save all</Text>
                 </Pressable>
               ) : null}
               <Pressable

@@ -26,6 +26,14 @@
         }
       ],
       [
+        "expo-media-library",
+        {
+          "photosPermission": "ScanKaro shows your recent photos so you can scan or find them quickly.",
+          "savePhotosPermission": "ScanKaro saves scans and ID photos to your gallery when you ask it to.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      [
         "react-native-document-scanner-plugin",
         {
           "cameraPermission": "ScanKaro needs camera access to scan documents with live edge detection."
