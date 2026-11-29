@@ -1,10 +1,10 @@
-/** Soft card colours for action tiles, with muted versions for dark mode. */
+/** Soft tints of the sky-blue theme for action tiles (names kept for existing callers), with dark-mode versions. */
 export const PASTELS = {
-  blue: { light: '#dcEFF8', dark: '#1c3340' },
-  gray: { light: '#f4f4f5', dark: '#24262c' },
-  green: { light: '#dcf1d6', dark: '#1f3324' },
-  yellow: { light: '#fbf2c0', dark: '#3a3420' },
-  pink: { light: '#fbe1e6', dark: '#3a2228' },
+  blue: { light: '#dceefa', dark: '#15324a' },
+  gray: { light: '#edf3f8', dark: '#1a2733' },
+  green: { light: '#dbf1f5', dark: '#123842' },
+  yellow: { light: '#e4ecfb', dark: '#1b2c48' },
+  pink: { light: '#e2f2fb', dark: '#163447' },
 } as const;
 
 export type PastelName = keyof typeof PASTELS;

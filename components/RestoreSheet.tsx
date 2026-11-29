@@ -91,11 +91,11 @@ export function RestoreSheet({ backup, onCancel, onRestore }: Props) {
             <Pressable
               onPress={() => onRestore(chosen)}
               disabled={chosen.length === 0}
-              className={`h-14 items-center justify-center rounded-full bg-on-surface active:opacity-85 ${
+              className={`h-14 items-center justify-center rounded-full bg-primary active:opacity-85 ${
                 chosen.length ? '' : 'opacity-40'
               }`}
             >
-              <Text className="font-inter-semibold text-[17px] text-surface">
+              <Text className="font-inter-semibold text-[17px] text-on-primary">
                 {chosen.length ? `Restore ${chosen.length} document${chosen.length === 1 ? '' : 's'}` : 'Nothing to restore'}
               </Text>
             </Pressable>

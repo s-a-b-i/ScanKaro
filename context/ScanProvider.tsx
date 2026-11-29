@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { DocumentCorners } from '../utils/documentFrame';
-import { clearDraft, discardDraft, newDraftId, saveDraft, ScanDraft } from '../utils/scanDraft';
+import { clearDraft, discardDraft, newDraftId, PageSource, saveDraft, ScanDraft } from '../utils/scanDraft';
 
 type ScanSession = {
   /** The draft file this scan is mirrored to; set when the first page is added. */
@@ -9,6 +9,8 @@ type ScanSession = {
   pages: string[];
   /** Detected page edges for imported photos, keyed by page uri (image pixels). */
   pageCorners: Record<string, DocumentCorners>;
+  /** Cropped page uri -> the original photo and the corners used, so Crop reopens on it. */
+  pageSources: Record<string, PageSource>;
   activeIndex: number;
   documentId: string | null;
   title: string;
@@ -18,13 +20,18 @@ type ScanSession = {
 type ScanContextValue = ScanSession & {
   currentPageUri: string | null;
   currentPageCorners: DocumentCorners | null;
+  /** The original photo of the current page if it was cropped (else null). */
+  currentPageSource: PageSource | null;
   pageCount: number;
   setTitle: (title: string) => void;
   setFolderId: (folderId: string | null) => void;
   setDocumentId: (id: string | null) => void;
   addPage: (uri: string, corners?: DocumentCorners | null) => void;
-  /** Replaces a page image. Pass corners to keep a detected frame (e.g. after rotating). */
-  updatePage: (index: number, uri: string, corners?: DocumentCorners | null) => void;
+  /**
+   * Replaces a page image. Pass corners to keep a detected frame (e.g. after rotating), and
+   * source when the new image was cropped from a photo (null clears it).
+   */
+  updatePage: (index: number, uri: string, corners?: DocumentCorners | null, source?: PageSource | null) => void;
   removePage: (index: number) => void;
   setActiveIndex: (index: number) => void;
   /** Starts a fresh session. The current scan, if it has pages, stays on Home as a draft. */
@@ -41,6 +48,7 @@ const initialSession: ScanSession = {
   draftId: null,
   pages: [],
   pageCorners: {},
+  pageSources: {},
   activeIndex: 0,
   documentId: null,
   title: '',
@@ -64,6 +72,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       r.id === session.draftId &&
       r.pages === session.pages &&
       r.pageCorners === session.pageCorners &&
+      (r.pageSources ?? {}) === session.pageSources &&
       r.title === session.title &&
       r.documentId === session.documentId &&
       r.folderId === session.folderId
@@ -74,11 +83,12 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
     saveDraft(session.draftId, {
       pages: session.pages,
       pageCorners: session.pageCorners,
+      pageSources: session.pageSources,
       documentId: session.documentId,
       title: session.title,
       folderId: session.folderId,
     });
-  }, [session.draftId, session.pages, session.pageCorners, session.documentId, session.title, session.folderId]);
+  }, [session.draftId, session.pages, session.pageCorners, session.pageSources, session.documentId, session.title, session.folderId]);
 
   const restoreDraft = useCallback((draft: ScanDraft) => {
     restored.current = draft;
@@ -86,6 +96,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       draftId: draft.id,
       pages: draft.pages,
       pageCorners: draft.pageCorners,
+      pageSources: draft.pageSources ?? {},
       activeIndex: 0,
       documentId: draft.documentId,
       title: draft.title,
@@ -103,15 +114,29 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const updatePage = useCallback((index: number, uri: string, corners?: DocumentCorners | null) => {
-    setSession((prev) => {
-      if (index < 0 || index >= prev.pages.length) return prev;
-      const pages = [...prev.pages];
-      pages[index] = uri;
-      const pageCorners = corners ? { ...prev.pageCorners, [uri]: corners } : prev.pageCorners;
-      return { ...prev, pages, pageCorners };
-    });
-  }, []);
+  const updatePage = useCallback(
+    (index: number, uri: string, corners?: DocumentCorners | null, source?: PageSource | null) => {
+      setSession((prev) => {
+        if (index < 0 || index >= prev.pages.length) return prev;
+        const pages = [...prev.pages];
+        const old = pages[index];
+        pages[index] = uri;
+        const pageCorners = corners ? { ...prev.pageCorners, [uri]: corners } : prev.pageCorners;
+        let pageSources = prev.pageSources;
+        if (source !== undefined) {
+          pageSources = { ...prev.pageSources };
+          delete pageSources[old];
+          if (source) pageSources[uri] = source;
+        } else if (prev.pageSources[old] && old !== uri) {
+          // Edited further (filters, rotate…): carry the original along with the page.
+          pageSources = { ...prev.pageSources, [uri]: prev.pageSources[old] };
+          delete pageSources[old];
+        }
+        return { ...prev, pages, pageCorners, pageSources };
+      });
+    },
+    [],
+  );
 
   const removePage = useCallback((index: number) => {
     setSession((prev) => {
@@ -156,6 +181,7 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
       ...session,
       currentPageUri: session.pages[session.activeIndex] ?? null,
       currentPageCorners: session.pageCorners?.[session.pages[session.activeIndex] ?? ''] ?? null,
+      currentPageSource: session.pageSources?.[session.pages[session.activeIndex] ?? ''] ?? null,
       pageCount: session.pages.length,
       addPage,
       updatePage,

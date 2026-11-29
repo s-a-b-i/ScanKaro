@@ -69,16 +69,18 @@ export default function RootLayout() {
         <ScanProvider>
         <ToastProvider>
         <ReminderSync />
-        <Stack screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="onboarding" />
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal' }} />
+        <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: 'transparent' } }}>
+        <Stack.Screen name="index" options={{ animation: 'fade' }} />
+        <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+        <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+        {/* Opened from the tab bar's reveal circle (same dark colour), so a fade hands off seamlessly. */}
+        <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#05090D' } }} />
         <Stack.Screen name="crop" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="enhance" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="export" options={{ presentation: 'modal' }} />
         <Stack.Screen name="ocr" />
         <Stack.Screen name="pdf-tools" />
+        <Stack.Screen name="search" options={{ animation: 'fade' }} />
         <Stack.Screen name="pdf-viewer" />
         <Stack.Screen name="qr" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="qr-create" />

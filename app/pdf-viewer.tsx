@@ -139,10 +139,10 @@ export default function PdfViewerScreen() {
         <View className="absolute left-0 right-0 px-5" style={{ bottom: Math.max(insets.bottom, 12) + 8 }}>
           <Pressable
             onPress={() => void saveToLibrary()}
-            className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85"
+            className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85"
           >
-            <Icon name="library-add" size={20} className="text-surface" />
-            <Text className="font-inter-semibold text-[16px] text-surface">Save to library as images</Text>
+            <Icon name="library-add" size={20} className="text-on-primary" />
+            <Text className="font-inter-semibold text-[16px] text-on-primary">Save to library as images</Text>
           </Pressable>
         </View>
       ) : null}

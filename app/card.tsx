@@ -169,12 +169,12 @@ export default function BusinessCardScreen() {
         <Pressable
           onPress={() => void saveContact()}
           disabled={reading}
-          className={`h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85 ${
+          className={`h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85 ${
             reading ? 'opacity-40' : ''
           }`}
         >
-          <Icon name="person-add" size={20} className="text-surface" />
-          <Text className="font-inter-semibold text-[17px] text-surface">Save to contacts</Text>
+          <Icon name="person-add" size={20} className="text-on-primary" />
+          <Text className="font-inter-semibold text-[17px] text-on-primary">Save to contacts</Text>
         </Pressable>
         <Pressable
           onPress={keepScan}

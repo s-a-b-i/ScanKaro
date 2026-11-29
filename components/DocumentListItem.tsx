@@ -1,9 +1,11 @@
 import { ComponentProps } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { DocumentItem } from '../types';
 import { daysUntil, expiryLabel } from '../utils/reminders';
 import { Icon } from './Icon';
+import { fadeOut, listLayout, usePressScale } from './motion';
 import { shadows } from './ui';
 
 type DocumentListItemProps = {
@@ -53,6 +55,8 @@ export function DocumentListItem({
     return 'secondary';
   };
 
+  const press = usePressScale(0.98);
+
   const handleDeletePress = () => {
     if (!onDelete) return;
 
@@ -61,6 +65,7 @@ export function DocumentListItem({
   };
 
   return (
+    <Animated.View layout={listLayout} exiting={fadeOut} style={press.style}>
     <View
       className={`mb-3 flex-row items-center rounded-3xl bg-surface-container-lowest ${selected ? 'border-2 border-primary' : ''}`}
       style={shadows.soft}
@@ -68,8 +73,9 @@ export function DocumentListItem({
       <Pressable
         onPress={onPress}
         onLongPress={onLongPress}
+        {...press.handlers}
         accessibilityState={selecting ? { checked: !!selected } : undefined}
-        className="min-w-0 flex-1 flex-row items-center py-3 pl-3 pr-1 active:opacity-70"
+        className="min-w-0 flex-1 flex-row items-center py-3 pl-3 pr-1"
       >
         {selecting ? (
           <View
@@ -141,5 +147,6 @@ export function DocumentListItem({
         ) : null}
       </View>
     </View>
+    </Animated.View>
   );
 }

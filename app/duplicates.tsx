@@ -177,12 +177,12 @@ export default function DuplicatesScreen() {
                   <Pressable
                     onPress={() => keepId && keepOnly(group, keepId)}
                     disabled={!keepId}
-                    className={`h-11 flex-[1.4] flex-row items-center justify-center gap-1.5 rounded-full bg-on-surface px-3 active:opacity-85 ${
+                    className={`h-11 flex-[1.4] flex-row items-center justify-center gap-1.5 rounded-full bg-primary px-3 active:opacity-85 ${
                       keepId ? '' : 'opacity-40'
                     }`}
                   >
-                    <Icon name="delete-outline" size={18} className="text-surface" />
-                    <Text className="font-inter-semibold text-[14px] text-surface" numberOfLines={1}>
+                    <Icon name="delete-outline" size={18} className="text-on-primary" />
+                    <Text className="font-inter-semibold text-[14px] text-on-primary" numberOfLines={1}>
                       {keepId ? `Delete ${group.length - 1} other${group.length - 1 === 1 ? '' : 's'}` : 'Choose one first'}
                     </Text>
                   </Pressable>

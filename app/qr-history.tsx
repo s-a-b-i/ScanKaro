@@ -94,12 +94,12 @@ export default function QrHistoryScreen() {
               QR codes and barcodes you scan appear here.
             </Text>
             <Pressable
-              onPress={() => router.push('/qr')}
+              onPress={() => router.push({ pathname: '/scan', params: { mode: 'qr' } })}
               accessibilityRole="button"
-              className="mt-5 h-12 flex-row items-center gap-2 rounded-full bg-on-surface px-6 active:opacity-85"
+              className="mt-5 h-12 flex-row items-center gap-2 rounded-full bg-primary px-6 active:opacity-85"
             >
-              <Icon name="qr-code-scanner" size={20} className="text-surface" />
-              <Text className="font-inter-semibold text-[16px] text-surface">Scan a code</Text>
+              <Icon name="qr-code-scanner" size={20} className="text-on-primary" />
+              <Text className="font-inter-semibold text-[16px] text-on-primary">Scan a code</Text>
             </Pressable>
           </View>
         }
@@ -140,10 +140,10 @@ export default function QrHistoryScreen() {
           <GlassBackground radius={28} topOnly />
           <Pressable
             onPress={() => void exportCsv()}
-            className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85"
+            className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85"
           >
-            <Icon name="table-view" size={20} className="text-surface" />
-            <Text className="font-inter-semibold text-[17px] text-surface">Export as CSV</Text>
+            <Icon name="table-view" size={20} className="text-on-primary" />
+            <Text className="font-inter-semibold text-[17px] text-on-primary">Export as CSV</Text>
           </Pressable>
         </View>
       ) : null}

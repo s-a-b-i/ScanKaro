@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CreateFolderSheet } from '../../components/CreateFolderSheet';
 import { DocumentListItem } from '../../components/DocumentListItem';
+import { AmbientWash } from '../../components/AmbientWash';
 import { Icon } from '../../components/Icon';
 import { GlassBackground } from '../../components/Glass';
 import { KeyboardAvoid } from '../../components/KeyboardAvoid';
@@ -168,6 +169,7 @@ export default function FoldersScreen() {
 
   return (
     <View className="flex-1 bg-background">
+      <AmbientWash />
       <ScrollView
         contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: bottomInset + (selecting ? 72 : 0) }}
         showsVerticalScrollIndicator={false}
@@ -243,13 +245,13 @@ export default function FoldersScreen() {
                 key={f.key}
                 onPress={f.onPress}
                 className={`h-9 flex-row items-center gap-1.5 rounded-full px-3.5 ${
-                  f.active ? 'bg-on-surface' : 'bg-surface-container'
+                  f.active ? 'bg-primary' : 'bg-surface-container'
                 }`}
               >
                 {f.key.startsWith('tag:') ? (
-                  <Icon name="label" size={14} className={f.active ? 'text-surface' : 'text-on-surface-variant'} />
+                  <Icon name="label" size={14} className={f.active ? 'text-on-primary' : 'text-on-surface-variant'} />
                 ) : null}
-                <Text className={`font-inter-semibold text-[13px] ${f.active ? 'text-surface' : 'text-on-surface'}`}>
+                <Text className={`font-inter-semibold text-[13px] ${f.active ? 'text-on-primary' : 'text-on-surface'}`}>
                   {f.label}
                 </Text>
                 {f.count ? (
@@ -315,11 +317,11 @@ export default function FoldersScreen() {
               onPress={a.onPress}
               disabled={selected.length === 0}
               className={`h-12 flex-1 flex-row items-center justify-center gap-1.5 rounded-full ${
-                a.danger ? 'bg-error' : 'bg-on-surface'
+                a.danger ? 'bg-error' : 'bg-primary'
               } ${selected.length === 0 ? 'opacity-40' : ''}`}
             >
-              <Icon name={a.icon} size={18} className={a.danger ? 'text-white' : 'text-surface'} />
-              <Text className={`font-inter-semibold text-[14px] ${a.danger ? 'text-white' : 'text-surface'}`}>
+              <Icon name={a.icon} size={18} className={a.danger ? 'text-white' : 'text-on-primary'} />
+              <Text className={`font-inter-semibold text-[14px] ${a.danger ? 'text-white' : 'text-on-primary'}`}>
                 {a.label}
               </Text>
             </Pressable>
@@ -357,11 +359,11 @@ export default function FoldersScreen() {
             <Pressable
               onPress={() => void doRename()}
               disabled={!renameBase.trim()}
-              className={`mt-4 h-14 items-center justify-center rounded-full bg-on-surface active:opacity-85 ${
+              className={`mt-4 h-14 items-center justify-center rounded-full bg-primary active:opacity-85 ${
                 renameBase.trim() ? '' : 'opacity-40'
               }`}
             >
-              <Text className="font-inter-semibold text-[17px] text-surface">Rename</Text>
+              <Text className="font-inter-semibold text-[17px] text-on-primary">Rename</Text>
             </Pressable>
           </View>
         </KeyboardAvoid>
@@ -405,9 +407,9 @@ export default function FoldersScreen() {
                 accessibilityLabel="Add tag"
                 onPress={() => void addTagToSelected(tagDraft)}
                 disabled={!tagDraft.trim()}
-                className={`h-12 w-12 items-center justify-center rounded-2xl bg-on-surface ${tagDraft.trim() ? '' : 'opacity-30'}`}
+                className={`h-12 w-12 items-center justify-center rounded-2xl bg-primary ${tagDraft.trim() ? '' : 'opacity-30'}`}
               >
-                <Icon name="add" size={22} className="text-surface" />
+                <Icon name="add" size={22} className="text-on-primary" />
               </Pressable>
             </View>
           </View>

@@ -1,4 +1,7 @@
 import { Image, Pressable, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
+
+import { fadeOut, listLayout, usePressScale } from './motion';
 
 import type { ScanDraft } from '../utils/scanDraft';
 import { Icon } from './Icon';
@@ -22,19 +25,23 @@ export function draftTitle(draft: Pick<ScanDraft, 'title'>) {
 type DraftListItemProps = {
   draft: ScanDraft;
   onContinue: () => void;
-  onDiscard: () => void;
+  /** Opens the row's menu (continue, discard…). */
+  onMenu: () => void;
 };
 
 /** An unsaved scan, styled like a document row. Tap to continue it. */
-export function DraftListItem({ draft, onContinue, onDiscard }: DraftListItemProps) {
+export function DraftListItem({ draft, onContinue, onMenu }: DraftListItemProps) {
   const n = draft.pages.length;
+  const press = usePressScale(0.98);
   return (
+    <Animated.View layout={listLayout} exiting={fadeOut} style={press.style}>
     <View className="mb-3 flex-row items-center rounded-3xl bg-surface-container-lowest" style={shadows.soft}>
       <Pressable
         onPress={onContinue}
+        {...press.handlers}
         accessibilityRole="button"
         accessibilityLabel={`Continue draft ${draftTitle(draft)}, ${n} page${n === 1 ? '' : 's'}`}
-        className="min-w-0 flex-1 flex-row items-center py-3 pl-3 pr-1 active:opacity-70"
+        className="min-w-0 flex-1 flex-row items-center py-3 pl-3 pr-1"
       >
         <View className="mr-3 h-16 w-12 overflow-hidden rounded-xl bg-surface-container">
           <Image source={{ uri: draft.pages[0] }} className="h-full w-full" resizeMode="cover" />
@@ -57,14 +64,15 @@ export function DraftListItem({ draft, onContinue, onDiscard }: DraftListItemPro
 
       <View className="flex-row items-center pr-2">
         <Pressable
-          onPress={onDiscard}
+          onPress={onMenu}
           hitSlop={6}
-          accessibilityLabel={`Discard draft ${draftTitle(draft)}`}
-          className="h-11 w-11 items-center justify-center rounded-full active:bg-error-container"
+          accessibilityLabel={`More options for ${draftTitle(draft)}`}
+          className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-container"
         >
-          <Icon name="delete-outline" size={21} className="text-error/80" />
+          <Icon name="more-horiz" size={22} className="text-on-surface-variant" />
         </Pressable>
       </View>
     </View>
+    </Animated.View>
   );
 }

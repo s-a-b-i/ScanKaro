@@ -5,14 +5,15 @@ import { Icon } from '../Icon';
 import { useTheme } from '../../constants/theme';
 
 export const TILE_COLORS = {
-  teal: '#48484a',
-  blue: '#2f7cf6',
-  indigo: '#5b5bd6',
-  orange: '#f28a1d',
-  pink: '#e5487a',
-  green: '#636366',
+  // Shades of the sky-blue accent; red stays for destructive rows.
+  teal: '#0b86a6',
+  blue: '#1a78be',
+  indigo: '#2f68c4',
+  orange: '#2b93d4',
+  pink: '#1f82c6',
+  green: '#3a7fb0',
   red: '#e5484d',
-  gray: '#8e8e93',
+  gray: '#6f8296',
 } as const;
 
 export type TileColor = keyof typeof TILE_COLORS;

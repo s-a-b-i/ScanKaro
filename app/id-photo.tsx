@@ -105,7 +105,7 @@ export default function IdPhotoScreen() {
   const pick = async (source: 'camera' | 'library') => {
     if (source === 'camera') {
       // Our own camera, with the passport frame and face guide.
-      router.push({ pathname: '/passport-camera', params: { size: size.key } });
+      router.push({ pathname: '/scan', params: { mode: 'idphoto', size: size.key } });
       return;
     }
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -230,7 +230,7 @@ export default function IdPhotoScreen() {
                   >
                     <View
                       className={`h-12 w-12 items-center justify-center rounded-full border-2 ${
-                        active ? 'border-on-surface' : 'border-outline-variant/60'
+                        active ? 'border-primary' : 'border-outline-variant/60'
                       }`}
                     >
                       <View
@@ -257,11 +257,11 @@ export default function IdPhotoScreen() {
                     accessibilityRole="radio"
                     accessibilityState={{ checked: active }}
                     className={`h-10 flex-row items-center gap-2 rounded-full border px-4 ${
-                      active ? 'border-on-surface bg-on-surface' : 'border-outline-variant'
+                      active ? 'border-primary bg-primary' : 'border-outline-variant'
                     }`}
                   >
                     {s.jacket ? <View className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: s.jacket }} /> : null}
-                    <Text className={`font-inter-semibold text-[14px] ${active ? 'text-surface' : 'text-on-surface'}`}>
+                    <Text className={`font-inter-semibold text-[14px] ${active ? 'text-on-primary' : 'text-on-surface'}`}>
                       {s.label}
                     </Text>
                   </Pressable>
@@ -297,10 +297,10 @@ export default function IdPhotoScreen() {
             <View className="mt-5 gap-3">
               <Pressable
                 onPress={save}
-                className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85"
+                className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85"
               >
-                <Icon name="save-alt" size={20} className="text-surface" />
-                <Text className="font-inter-semibold text-[16px] text-surface">Save sheet to documents</Text>
+                <Icon name="save-alt" size={20} className="text-on-primary" />
+                <Text className="font-inter-semibold text-[16px] text-on-primary">Save sheet to documents</Text>
               </Pressable>
               <View className="flex-row gap-3">
                 <Pressable
@@ -345,7 +345,7 @@ export default function IdPhotoScreen() {
                     accessibilityRole="radio"
                     accessibilityState={{ checked: active }}
                     className={`flex-row items-center gap-3.5 rounded-[20px] border-2 bg-surface-container-lowest p-3.5 ${
-                      active ? 'border-on-surface' : 'border-outline-variant/50'
+                      active ? 'border-primary' : 'border-outline-variant/50'
                     }`}
                   >
                     <View className="h-12 w-12 items-center justify-center rounded-[14px] bg-surface-container">
@@ -366,10 +366,10 @@ export default function IdPhotoScreen() {
             <View className="gap-3">
               <Pressable
                 onPress={() => void pick('camera')}
-                className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85"
+                className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85"
               >
-                <Icon name="photo-camera" size={20} className="text-surface" />
-                <Text className="font-inter-semibold text-[16px] text-surface">Take photo</Text>
+                <Icon name="photo-camera" size={20} className="text-on-primary" />
+                <Text className="font-inter-semibold text-[16px] text-on-primary">Take photo</Text>
               </Pressable>
               <Pressable
                 onPress={() => void pick('library')}

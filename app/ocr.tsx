@@ -225,13 +225,13 @@ export default function OcrScreen() {
         onPress={() => void handleSave()}
         disabled={saving || !hasText || busy}
         accessibilityLabel="Save text to document"
-        className={`absolute right-8 h-14 flex-row items-center gap-2 rounded-full bg-on-surface px-5 active:opacity-85 ${
+        className={`absolute right-8 h-14 flex-row items-center gap-2 rounded-full bg-primary px-5 active:opacity-85 ${
           !hasText || busy ? 'opacity-40' : ''
         }`}
         style={[{ bottom: insets.bottom + 28 }, shadows.lifted]}
       >
-        {saving ? <ActivityIndicator color={colors.surface} /> : <Icon name="save" size={20} className="text-surface" />}
-        <Text className="font-inter-semibold text-[15px] text-surface">Save</Text>
+        {saving ? <ActivityIndicator color={colors["on-primary"]} /> : <Icon name="save" size={20} className="text-on-primary" />}
+        <Text className="font-inter-semibold text-[15px] text-on-primary">Save</Text>
       </Pressable>
 
       {copied ? (

@@ -127,12 +127,12 @@ export default function TrashScreen() {
             <Pressable
               onPress={() => void restore(item)}
               disabled={busyId === item.trashId}
-              className={`h-10 flex-row items-center gap-1 rounded-full bg-on-surface px-3.5 active:opacity-80 ${
+              className={`h-10 flex-row items-center gap-1 rounded-full bg-primary px-3.5 active:opacity-80 ${
                 busyId === item.trashId ? 'opacity-50' : ''
               }`}
             >
-              <Icon name="restore" size={16} className="text-surface" />
-              <Text className="font-inter-semibold text-[13px] text-surface">Restore</Text>
+              <Icon name="restore" size={16} className="text-on-primary" />
+              <Text className="font-inter-semibold text-[13px] text-on-primary">Restore</Text>
             </Pressable>
           </View>
         )}

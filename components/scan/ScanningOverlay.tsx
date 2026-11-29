@@ -1,6 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { Image, LayoutChangeEvent, Modal, StyleSheet, Text, View } from 'react-native';
+import { getImageSizeFromUri } from '../../utils/documentScan';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -20,7 +21,26 @@ type ScanningOverlayProps = {
 /** Full-screen "processing" state: the page with a glowing line sweeping over it. */
 export function ScanningOverlay({ visible, imageUri, message = 'Processing…' }: ScanningOverlayProps) {
   const [box, setBox] = useState({ width: 0, height: 0 });
+  const [img, setImg] = useState<{ width: number; height: number } | null>(null);
   const progress = useSharedValue(0);
+
+  useEffect(() => {
+    if (!visible || !imageUri) return;
+    let off = false;
+    void getImageSizeFromUri(imageUri).then((d) => !off && setImg(d)).catch(() => undefined);
+    return () => {
+      off = true;
+    };
+  }, [visible, imageUri]);
+
+  // The page's own rectangle inside the box ("contain"): the line sweeps only the page.
+  const area = (() => {
+    if (!img || !box.width) return { x: 0, y: 0, w: box.width, h: box.height };
+    const k = Math.min(box.width / img.width, box.height / img.height);
+    const w = img.width * k;
+    const h = img.height * k;
+    return { x: (box.width - w) / 2, y: (box.height - h) / 2, w, h };
+  })();
 
   useEffect(() => {
     if (!visible) return;
@@ -30,7 +50,7 @@ export function ScanningOverlay({ visible, imageUri, message = 'Processing…' }
   }, [visible, progress]);
 
   const lineStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: progress.value * Math.max(0, box.height - 48) }],
+    transform: [{ translateY: area.y + progress.value * Math.max(0, area.h - 48) }],
   }));
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -46,9 +66,9 @@ export function ScanningOverlay({ visible, imageUri, message = 'Processing…' }
         <View style={styles.page} onLayout={onLayout}>
           {imageUri ? <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} resizeMode="contain" /> : null}
           {box.height > 0 ? (
-            <Animated.View style={[styles.line, lineStyle]}>
+            <Animated.View style={[styles.line, { left: area.x, width: area.w }, lineStyle]}>
               <LinearGradient
-                colors={['rgba(63,193,177,0)', 'rgba(63,193,177,0.45)', 'rgba(63,193,177,0)']}
+                colors={['rgba(98,192,242,0)', 'rgba(98,192,242,0.45)', 'rgba(98,192,242,0)']}
                 style={StyleSheet.absoluteFill}
               />
               <View style={styles.lineCore} />
@@ -66,7 +86,7 @@ export function ScanningOverlay({ visible, imageUri, message = 'Processing…' }
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(8,9,11,0.94)',
+    backgroundColor: 'rgba(11,20,29,0.96)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 32,
@@ -79,8 +99,7 @@ const styles = StyleSheet.create({
   },
   line: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    top: 0,
     height: 48,
     justifyContent: 'center',
   },
@@ -93,7 +112,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(98,192,242,0.16)',
   },
   badgeText: {
     color: '#ffffff',

@@ -26,6 +26,8 @@ const WEB_STUBS = {
   'expo-file-system': path.resolve(__dirname, 'web-stubs/expo-file-system.js'),
   // No web support; the app lock reads it on start. localStorage-backed, preview only.
   'expo-secure-store': path.resolve(__dirname, 'web-stubs/expo-secure-store.js'),
+  // Browsers cannot list the phone's photos.
+  'expo-media-library': path.resolve(__dirname, 'web-stubs/expo-media-library.js'),
 };
 const defaultResolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {

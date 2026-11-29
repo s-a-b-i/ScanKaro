@@ -267,10 +267,10 @@ export default function CardDetailsScreen() {
                   onPress={() => setStyle({ font: f.key })}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: active }}
-                  className={`h-10 flex-1 items-center justify-center rounded-full ${active ? 'bg-on-surface' : ''}`}
+                  className={`h-10 flex-1 items-center justify-center rounded-full ${active ? 'bg-primary' : ''}`}
                 >
                   <Text
-                    className={`text-[14px] ${active ? 'text-surface' : 'text-on-surface'}`}
+                    className={`text-[14px] ${active ? 'text-on-primary' : 'text-on-surface'}`}
                     style={{
                       fontFamily:
                         f.key === 'serif' ? 'PlayfairDisplay_700Bold' : f.key === 'condensed' ? 'BarlowCondensed_600SemiBold' : 'InterTight_600SemiBold',
@@ -320,10 +320,10 @@ export default function CardDetailsScreen() {
           <Pressable
             onPress={saveToDocuments}
             disabled={!ready}
-            className={`h-14 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-on-surface ${ready ? 'active:opacity-85' : 'opacity-40'}`}
+            className={`h-14 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary ${ready ? 'active:opacity-85' : 'opacity-40'}`}
           >
-            <Icon name="save-alt" size={20} className="text-surface" />
-            <Text className="font-inter-semibold text-[16px] text-surface">Save both sides</Text>
+            <Icon name="save-alt" size={20} className="text-on-primary" />
+            <Text className="font-inter-semibold text-[16px] text-on-primary">Save both sides</Text>
           </Pressable>
         </View>
         {!ready ? <Text className="mt-2 text-center font-inter text-[12px] text-on-surface-variant">Add your name to share or save.</Text> : null}

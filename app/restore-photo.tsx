@@ -94,9 +94,9 @@ export default function RestorePhotoScreen() {
                   onPress={() => setShowBefore(label === 'Before')}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: active }}
-                  className={`h-11 w-28 items-center justify-center rounded-full ${active ? 'bg-on-surface' : ''}`}
+                  className={`h-11 w-28 items-center justify-center rounded-full ${active ? 'bg-primary' : ''}`}
                 >
-                  <Text className={`font-inter-semibold text-[15px] ${active ? 'text-surface' : 'text-on-surface-variant'}`}>
+                  <Text className={`font-inter-semibold text-[15px] ${active ? 'text-on-primary' : 'text-on-surface-variant'}`}>
                     {label}
                   </Text>
                 </Pressable>
@@ -113,10 +113,10 @@ export default function RestorePhotoScreen() {
             </Pressable>
             <Pressable
               onPress={save}
-              className="h-14 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85"
+              className="h-14 flex-1 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85"
             >
-              <Icon name="save-alt" size={20} className="text-surface" />
-              <Text className="font-inter-semibold text-[16px] text-surface">Save</Text>
+              <Icon name="save-alt" size={20} className="text-on-primary" />
+              <Text className="font-inter-semibold text-[16px] text-on-primary">Save</Text>
             </Pressable>
           </View>
         </View>
@@ -134,10 +134,10 @@ export default function RestorePhotoScreen() {
           <View className="gap-3">
             <Pressable
               onPress={() => void pick('camera')}
-              className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85"
+              className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85"
             >
-              <Icon name="photo-camera" size={20} className="text-surface" />
-              <Text className="font-inter-semibold text-[16px] text-surface">Photograph a print</Text>
+              <Icon name="photo-camera" size={20} className="text-on-primary" />
+              <Text className="font-inter-semibold text-[16px] text-on-primary">Photograph a print</Text>
             </Pressable>
             <Pressable
               onPress={() => void pick('library')}
