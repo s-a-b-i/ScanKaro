@@ -50,7 +50,7 @@ export function PinPad({ title, subtitle, message, value, onChange, onBiometric,
         {Array.from({ length: PIN_LENGTH }, (_, i) => (
           <View
             key={i}
-            className={`h-4 w-4 rounded-full border-2 border-on-surface ${i < value.length ? 'bg-on-surface' : ''}`}
+            className={`h-4 w-4 rounded-full border-2 border-primary ${i < value.length ? 'bg-primary' : ''}`}
           />
         ))}
       </View>

@@ -367,9 +367,9 @@ export default function DocumentViewerScreen() {
             />
             <Pressable
               onPress={() => void handleRename()}
-              className="mt-4 h-14 items-center justify-center rounded-full bg-on-surface active:opacity-85"
+              className="mt-4 h-14 items-center justify-center rounded-full bg-primary active:opacity-85"
             >
-              <Text className="font-inter-semibold text-[17px] text-surface">Save</Text>
+              <Text className="font-inter-semibold text-[17px] text-on-primary">Save</Text>
             </Pressable>
           </View>
         </KeyboardAvoid>

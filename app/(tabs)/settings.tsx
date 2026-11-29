@@ -3,9 +3,10 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AmbientWash } from '../../components/AmbientWash';
 import { Icon } from '../../components/Icon';
 import { useToast } from '../../components/Toast';
-import { SettingDivider, SettingRow } from '../../components/settings/SettingRow';
+import { SettingDivider, SettingRow, TILE_COLORS } from '../../components/settings/SettingRow';
 import { SectionHeader, SettingsGroup } from '../../components/settings/SettingsUI';
 import { Card, EmptyState, LargeHeader, useTabBarInset } from '../../components/ui';
 import { appConfig } from '../../constants/config';
@@ -170,6 +171,7 @@ export default function SettingsScreen() {
 
   return (
     <View className="flex-1 bg-background">
+      <AmbientWash />
       <ScrollView
         contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: bottomInset }}
         showsVerticalScrollIndicator={false}
@@ -181,7 +183,7 @@ export default function SettingsScreen() {
           <SettingsGroup>
             <View className="px-4 py-3.5">
               <View className="mb-3 flex-row items-center gap-3">
-                <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#5e5ce6]">
+                <View className="h-8 w-8 items-center justify-center rounded-lg" style={{ backgroundColor: TILE_COLORS.indigo }}>
                   <Icon name="dark-mode" size={18} className="text-white" />
                 </View>
                 <Text className="font-inter-medium text-[16px] text-on-surface">Appearance</Text>

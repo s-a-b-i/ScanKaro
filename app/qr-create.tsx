@@ -136,12 +136,12 @@ export default function QrCreateScreen() {
                 key={k.key}
                 onPress={() => setKind(k.key)}
                 className={`h-10 flex-row items-center gap-1.5 rounded-full px-4 ${
-                  active ? 'bg-on-surface' : 'bg-surface-container'
+                  active ? 'bg-primary' : 'bg-surface-container'
                 }`}
               >
-                <Icon name={k.icon} size={17} className={active ? 'text-surface' : 'text-on-surface'} />
+                <Icon name={k.icon} size={17} className={active ? 'text-on-primary' : 'text-on-surface'} />
                 <Text
-                  className={`font-inter-semibold text-[14px] ${active ? 'text-surface' : 'text-on-surface'}`}
+                  className={`font-inter-semibold text-[14px] ${active ? 'text-on-primary' : 'text-on-surface'}`}
                 >
                   {k.label}
                 </Text>
@@ -207,12 +207,12 @@ export default function QrCreateScreen() {
         <Pressable
           onPress={() => void share()}
           disabled={!matrix}
-          className={`h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85 ${
+          className={`h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85 ${
             matrix ? '' : 'opacity-40'
           }`}
         >
-          <Icon name="ios-share" size={20} className="text-surface" />
-          <Text className="font-inter-semibold text-[17px] text-surface">Share QR code</Text>
+          <Icon name="ios-share" size={20} className="text-on-primary" />
+          <Text className="font-inter-semibold text-[17px] text-on-primary">Share QR code</Text>
         </Pressable>
       </View>
     </KeyboardAvoid>

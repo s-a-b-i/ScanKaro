@@ -84,8 +84,8 @@ export function PasswordSheet({ visible, title, subtitle, actionLabel, onCancel,
           <Text className="font-inter text-[13px] leading-[18px] text-on-surface-variant">
             Anyone opening the PDF will need this password. Keep it safe: it cannot be recovered.
           </Text>
-          <Pressable onPress={submit} className="mt-4 h-14 items-center justify-center rounded-full bg-on-surface active:opacity-85">
-            <Text className="font-inter-semibold text-[17px] text-surface">{actionLabel}</Text>
+          <Pressable onPress={submit} className="mt-4 h-14 items-center justify-center rounded-full bg-primary active:opacity-85">
+            <Text className="font-inter-semibold text-[17px] text-on-primary">{actionLabel}</Text>
           </Pressable>
         </View>
       </KeyboardAvoid>

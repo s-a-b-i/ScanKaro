@@ -92,9 +92,9 @@ export function SignaturePad({ visible, onSaved, onCancel }: SignaturePadProps) 
           </Pressable>
           <Pressable
             onPress={save}
-            className="h-14 flex-[2] items-center justify-center rounded-full bg-on-surface active:opacity-85"
+            className="h-14 flex-[2] items-center justify-center rounded-full bg-primary active:opacity-85"
           >
-            <Text className="font-inter-semibold text-[16px] text-surface">Save signature</Text>
+            <Text className="font-inter-semibold text-[16px] text-on-primary">Save signature</Text>
           </Pressable>
         </View>
       </View>

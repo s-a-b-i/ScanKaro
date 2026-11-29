@@ -33,9 +33,9 @@ function Chips({ items, value, onChange }: { items: Lang[]; value: Lang; onChang
             onPress={() => onChange(l)}
             accessibilityRole="radio"
             accessibilityState={{ checked: active }}
-            className={`h-10 justify-center rounded-full px-4 ${active ? 'bg-on-surface' : 'bg-surface-container'}`}
+            className={`h-10 justify-center rounded-full px-4 ${active ? 'bg-primary' : 'bg-surface-container'}`}
           >
-            <Text className={`font-inter-semibold text-[14px] ${active ? 'text-surface' : 'text-on-surface'}`}>{l.label}</Text>
+            <Text className={`font-inter-semibold text-[14px] ${active ? 'text-on-primary' : 'text-on-surface'}`}>{l.label}</Text>
           </Pressable>
         );
       })}
@@ -165,12 +165,12 @@ export default function TranslateScreen() {
         <Pressable
           onPress={() => void run()}
           disabled={pages.length === 0}
-          className={`mx-5 mt-4 h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface ${
+          className={`mx-5 mt-4 h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary ${
             pages.length === 0 ? 'opacity-40' : 'active:opacity-85'
           }`}
         >
-          <Icon name="translate" size={20} className="text-surface" />
-          <Text className="font-inter-semibold text-[16px] text-surface">Translate to {to.label}</Text>
+          <Icon name="translate" size={20} className="text-on-primary" />
+          <Text className="font-inter-semibold text-[16px] text-on-primary">Translate to {to.label}</Text>
         </Pressable>
 
         {result ? (

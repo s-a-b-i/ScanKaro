@@ -17,6 +17,7 @@ import { DraggableMark } from '../../components/annotate/DraggableMark';
 import { InkCanvas, InkTool, ViewTransform } from '../../components/annotate/InkCanvas';
 import { SignaturePad } from '../../components/annotate/SignaturePad';
 import { Icon } from '../../components/Icon';
+import { EDITOR_BG, SkyButton } from '../../components/SkyButton';
 import { useToast } from '../../components/Toast';
 import { GlassBackground } from '../../components/Glass';
 import { KeyboardAvoid } from '../../components/KeyboardAvoid';
@@ -66,12 +67,11 @@ function ToolButton({
       disabled={disabled}
       accessibilityLabel={label}
       accessibilityState={{ selected: !!active }}
-      className={`min-w-[52px] items-center gap-1 rounded-2xl px-1.5 py-1.5 ${active ? 'bg-white' : ''} ${
-        disabled ? 'opacity-30' : ''
-      }`}
+      className={`min-w-[52px] items-center gap-1 rounded-2xl px-1.5 py-1.5 ${disabled ? 'opacity-30' : ''}`}
+      style={active ? { backgroundColor: 'rgba(98,192,242,0.22)' } : undefined}
     >
-      <Icon name={icon} size={22} className={active ? 'text-[#111111]' : 'text-white'} />
-      <Text className={`text-[11px] ${active ? 'font-inter-semibold text-[#111111]' : 'font-inter text-white/80'}`}>
+      <Icon name={icon} size={22} dim={!active} color={active ? '#62C0F2' : '#FFFFFF'} />
+      <Text className={`text-[11px] ${active ? 'font-inter-semibold' : 'font-inter'}`} style={{ color: active ? '#62C0F2' : 'rgba(255,255,255,0.8)' }}>
         {label}
       </Text>
     </Pressable>
@@ -331,7 +331,7 @@ export default function AnnotateScreen() {
   };
 
   return (
-    <View className="flex-1 bg-[#0e0f12]" style={{ paddingTop: insets.top }}>
+    <View className="flex-1" style={{ paddingTop: insets.top, backgroundColor: EDITOR_BG }}>
       <LoadingOverlay visible={saving} message="Saving page…" />
 
       {/* Header */}
@@ -359,13 +359,7 @@ export default function AnnotateScreen() {
             <Icon name="redo" size={22} className="text-white" />
           </Pressable>
         </View>
-        <Pressable
-          onPress={() => void save()}
-          disabled={!dirty || saving}
-          className={`h-10 items-center justify-center rounded-full bg-[#ffffff] px-5 active:opacity-80 ${dirty ? '' : 'opacity-40'}`}
-        >
-          <Text className="font-inter-semibold text-[15px] text-[#111111]">Save</Text>
-        </Pressable>
+        <SkyButton label="Save" height={40} onPress={() => void save()} disabled={!dirty || saving} />
       </View>
 
       {/* Page + marks */}
@@ -532,8 +526,8 @@ export default function AnnotateScreen() {
             >
               <Text className="font-inter-semibold text-[13px] text-on-surface">Insert today&apos;s date</Text>
             </Pressable>
-            <Pressable onPress={addText} className="mt-4 h-14 items-center justify-center rounded-full bg-on-surface active:opacity-85">
-              <Text className="font-inter-semibold text-[17px] text-surface">Place on page</Text>
+            <Pressable onPress={addText} className="mt-4 h-14 items-center justify-center rounded-full bg-primary active:opacity-85">
+              <Text className="font-inter-semibold text-[17px] text-on-primary">Place on page</Text>
             </Pressable>
           </View>
         </KeyboardAvoid>

@@ -4,9 +4,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from './Icon';
 import { GlassBackground } from './Glass';
+import { PressScale } from './motion';
 
-/** Height of the floating tab bar pill (see app/(tabs)/_layout.tsx). */
-export const TAB_BAR_HEIGHT = 64;
+/** Height of the floating tab bar (see app/(tabs)/_layout.tsx). */
+export const TAB_BAR_HEIGHT = 68;
 export const TAB_BAR_GAP = 12;
 
 /** Bottom padding a tab screen needs so its last item clears the floating tab bar. */
@@ -44,9 +45,9 @@ export function Card({ children, className, style, onPress }: CardProps) {
   const base = `rounded-3xl bg-surface-container-lowest ${className ?? ''}`;
   if (onPress) {
     return (
-      <Pressable onPress={onPress} className={`${base} active:opacity-80`} style={[shadows.soft, style]}>
+      <PressScale onPress={onPress} scale={0.98} className={base} style={[shadows.soft, style]}>
         {children}
-      </Pressable>
+      </PressScale>
     );
   }
   return (

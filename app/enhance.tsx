@@ -4,6 +4,7 @@ import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '../components/Icon';
+import { EDITOR_BG, SkyButton } from '../components/SkyButton';
 import { GlassBackground } from '../components/Glass';
 import { LightSlider } from '../components/scan/LightSlider';
 import { ScanningOverlay } from '../components/scan/ScanningOverlay';
@@ -213,7 +214,7 @@ export default function EnhanceScreen() {
 
   if (!pageUri) {
     return (
-      <View className="flex-1 items-center justify-center bg-[#0e0f12] px-8">
+      <View className="flex-1 items-center justify-center px-8" style={{ backgroundColor: EDITOR_BG }}>
         <Text className="mb-4 text-center font-inter text-body-lg text-white/70">No pages yet.</Text>
         <Pressable onPress={() => router.replace('/scan')} className="rounded-full bg-primary px-6 py-3">
           <Text className="font-inter-semibold text-body-lg text-on-primary">Go to Scanner</Text>
@@ -225,7 +226,7 @@ export default function EnhanceScreen() {
   const displayUri = comparing && preview ? preview.originalUri : (shownUri ?? pageUri);
 
   return (
-    <View className="flex-1 bg-[#0e0f12]" style={{ paddingTop: insets.top }}>
+    <View className="flex-1" style={{ paddingTop: insets.top, backgroundColor: EDITOR_BG }}>
       <ScanningOverlay
         visible={busy === 'save'}
         imageUri={shownUri}
@@ -387,15 +388,7 @@ export default function EnhanceScreen() {
           onPress={() => void handleAddPage()}
           disabled={!!busy}
         />
-        <Pressable accessibilityLabel="Done"
-          onPress={() => void handleDone()}
-          disabled={!!busy || loading}
-          className={`h-12 w-16 items-center justify-center rounded-full bg-[#ffffff] active:opacity-80 ${
-            busy || loading ? 'opacity-60' : ''
-          }`}
-        >
-          <Icon name="check" size={26} className="text-[#111111]" />
-        </Pressable>
+        <SkyButton label="Done" icon="check" iconOnly onPress={() => void handleDone()} disabled={!!busy || loading} />
       </View>
     </View>
   );

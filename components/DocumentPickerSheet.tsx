@@ -63,10 +63,10 @@ export function DocumentPickerSheet({ title, onCancel, onPick }: Props) {
                   startScan();
                 }}
                 accessibilityRole="button"
-                className="mt-5 h-12 flex-row items-center gap-2 rounded-full bg-on-surface px-6 active:opacity-85"
+                className="mt-5 h-12 flex-row items-center gap-2 rounded-full bg-primary px-6 active:opacity-85"
               >
-                <Icon name="document-scanner" size={20} className="text-surface" />
-                <Text className="font-inter-semibold text-[16px] text-surface">Scan or import</Text>
+                <Icon name="document-scanner" size={20} className="text-on-primary" />
+                <Text className="font-inter-semibold text-[16px] text-on-primary">Scan or import</Text>
               </Pressable>
             </View>
           ) : (

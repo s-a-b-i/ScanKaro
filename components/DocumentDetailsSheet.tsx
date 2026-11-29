@@ -136,10 +136,10 @@ export function DocumentDetailsSheet({ document, visible, onClose, onSaved }: Pr
                   <Pressable
                     key={t}
                     onPress={() => toggle(t)}
-                    className={`h-9 flex-row items-center gap-1 rounded-full px-3.5 ${on ? 'bg-on-surface' : 'bg-surface-container'}`}
+                    className={`h-9 flex-row items-center gap-1 rounded-full px-3.5 ${on ? 'bg-primary' : 'bg-surface-container'}`}
                   >
-                    {on ? <Icon name="check" size={15} className="text-surface" /> : null}
-                    <Text className={`font-inter-semibold text-[13px] ${on ? 'text-surface' : 'text-on-surface'}`}>{t}</Text>
+                    {on ? <Icon name="check" size={15} className="text-on-primary" /> : null}
+                    <Text className={`font-inter-semibold text-[13px] ${on ? 'text-on-primary' : 'text-on-surface'}`}>{t}</Text>
                   </Pressable>
                 );
               })}
@@ -158,9 +158,9 @@ export function DocumentDetailsSheet({ document, visible, onClose, onSaved }: Pr
               <Pressable accessibilityLabel="Add tag"
                 onPress={addDraft}
                 disabled={!draft.trim()}
-                className={`h-12 w-12 items-center justify-center rounded-2xl bg-on-surface ${draft.trim() ? '' : 'opacity-30'}`}
+                className={`h-12 w-12 items-center justify-center rounded-2xl bg-primary ${draft.trim() ? '' : 'opacity-30'}`}
               >
-                <Icon name="add" size={22} className="text-surface" />
+                <Icon name="add" size={22} className="text-on-primary" />
               </Pressable>
             </View>
 
@@ -205,9 +205,9 @@ export function DocumentDetailsSheet({ document, visible, onClose, onSaved }: Pr
             <Pressable
               onPress={() => void save()}
               disabled={saving}
-              className={`h-14 items-center justify-center rounded-full bg-on-surface active:opacity-85 ${saving ? 'opacity-50' : ''}`}
+              className={`h-14 items-center justify-center rounded-full bg-primary active:opacity-85 ${saving ? 'opacity-50' : ''}`}
             >
-              <Text className="font-inter-semibold text-[17px] text-surface">Save</Text>
+              <Text className="font-inter-semibold text-[17px] text-on-primary">Save</Text>
             </Pressable>
           </View>
         </View>

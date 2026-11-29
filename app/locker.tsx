@@ -354,9 +354,9 @@ export default function LockerScreen() {
                 onPress={() => setFilter(key)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
-                className={`h-10 justify-center rounded-full px-5 ${active ? 'bg-on-surface' : ''}`}
+                className={`h-10 justify-center rounded-full px-5 ${active ? 'bg-primary' : ''}`}
               >
-                <Text className={`font-inter-semibold text-[14px] ${active ? 'text-surface' : 'text-on-surface-variant'}`}>
+                <Text className={`font-inter-semibold text-[14px] ${active ? 'text-on-primary' : 'text-on-surface-variant'}`}>
                   {label}
                 </Text>
               </Pressable>
@@ -435,10 +435,10 @@ export default function LockerScreen() {
       <View className="absolute left-5 right-5" style={{ bottom: insets.bottom + 20 }}>
         <Pressable
           onPress={add}
-          className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85"
+          className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85"
         >
-          <Icon name="add" size={22} className="text-surface" />
-          <Text className="font-inter-semibold text-[16px] text-surface">Add photos or files</Text>
+          <Icon name="add" size={22} className="text-on-primary" />
+          <Text className="font-inter-semibold text-[16px] text-on-primary">Add photos or files</Text>
         </Pressable>
       </View>
 
@@ -501,9 +501,9 @@ export default function LockerScreen() {
                   setRenaming(null);
                   refresh();
                 }}
-                className="h-11 justify-center rounded-full bg-on-surface px-5"
+                className="h-11 justify-center rounded-full bg-primary px-5"
               >
-                <Text className="font-inter-semibold text-[15px] text-surface">Save</Text>
+                <Text className="font-inter-semibold text-[15px] text-on-primary">Save</Text>
               </Pressable>
             </View>
           </View>

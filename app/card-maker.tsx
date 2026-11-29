@@ -105,10 +105,10 @@ export default function CardDesignsScreen() {
               onPress={() => router.push({ pathname: '/card-details', params: { template: tp.key } })}
               accessibilityRole="button"
               accessibilityLabel={`Use the ${tp.label} design`}
-              className="mt-4 h-[52px] flex-row items-center justify-center gap-2 rounded-full bg-on-surface active:opacity-85"
+              className="mt-4 h-[52px] flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85"
             >
-              <Text className="font-inter-semibold text-[16px] text-surface">Use this design</Text>
-              <Icon name="arrow-forward" size={20} className="text-surface" />
+              <Text className="font-inter-semibold text-[16px] text-on-primary">Use this design</Text>
+              <Icon name="arrow-forward" size={20} className="text-on-primary" />
             </Pressable>
           </View>
         ))}
