@@ -8,10 +8,15 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import type { DocumentCorners } from './documentFrame';
 
+/** Where a cropped page came from, so Crop can reopen on the full photo. */
+export type PageSource = { uri: string; corners: DocumentCorners | null };
+
 export type ScanDraft = {
   id: string;
   pages: string[];
   pageCorners: Record<string, DocumentCorners>;
+  /** For a cropped page: the original photo and the corners it was cropped with. */
+  pageSources?: Record<string, PageSource>;
   documentId: string | null;
   title: string;
   folderId: string | null;
@@ -84,6 +89,7 @@ function readDraft(file: File): ScanDraft | null {
       id,
       pages,
       pageCorners: draft.pageCorners ?? {},
+      pageSources: draft.pageSources ?? {},
       title: draft.title ?? '',
       documentId: draft.documentId ?? null,
       folderId: draft.folderId ?? null,
@@ -126,9 +132,14 @@ export function filePath(uri: string) {
   return path;
 }
 
+/** Every image a draft needs: its pages and the original photos they were cropped from. */
+function draftImages(d: ScanDraft): string[] {
+  return [...d.pages, ...Object.values(d.pageSources ?? {}).map((s) => s.uri)];
+}
+
 /** Page image paths (see filePath) used by any draft; temp-file cleanup must keep these. */
 export function draftPagePaths(): Set<string> {
-  return new Set(listDrafts().flatMap((d) => d.pages.map(filePath)));
+  return new Set(listDrafts().flatMap((d) => draftImages(d).map(filePath)));
 }
 
 function deleteDraftFile(id: string) {
@@ -152,7 +163,7 @@ export function discardDraft(id: string) {
   if (!draft) return;
   const stillUsed = draftPagePaths();
   const cacheRoot = filePath(Paths.cache.uri);
-  for (const uri of draft.pages) {
+  for (const uri of draftImages(draft)) {
     const path = filePath(uri);
     // Only working copies in the cache; never touch files elsewhere (e.g. the library).
     if (stillUsed.has(path) || !path.startsWith(cacheRoot)) continue;
