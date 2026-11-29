@@ -142,7 +142,7 @@ export function parseCode(data: string, type: string): Parsed {
       copy: [name, phone, email].filter(Boolean).join('\n') || text,
     };
   }
-  if (type !== 'qr' && /^\d{8,14}$/.test(text)) {
+  if (['ean13', 'ean8', 'upc_a', 'upc_e'].includes(type) && /^\d{8,14}$/.test(text)) {
     return {
       kind: 'product',
       title: 'Product barcode',
@@ -153,6 +153,19 @@ export function parseCode(data: string, type: string): Parsed {
         icon: 'search',
         run: open(`https://www.google.com/search?q=${encodeURIComponent(text)}`),
       },
+      copy: text,
+    };
+  }
+  // Linear barcodes (Code 128/39/93, Codabar, ITF): serial numbers, part and asset tags.
+  if (['code128', 'code39', 'code93', 'codabar', 'itf14', 'itf'].includes(type)) {
+    return {
+      kind: 'text',
+      title: 'Serial number',
+      icon: 'numbers',
+      fields: [
+        { label: 'Number', value: text },
+        { label: 'Barcode type', value: type.toUpperCase() },
+      ],
       copy: text,
     };
   }
