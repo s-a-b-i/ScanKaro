@@ -1,11 +1,12 @@
 /**
  * Search: one place to find a document, whether ScanKaro made it or not.
  *  - "On this phone": recent photos from the phone (tap one to scan it) and a way into the
- *    phone's own file browser for PDFs.
+ *    phone's own file browser (PDF, Word, Excel, PowerPoint, text... open in the file viewer).
  *  - "Recent in ScanKaro": saved documents and unsaved scans (drafts), newest first.
  * Typing searches ScanKaro's documents (titles and scanned text), drafts, and the phone's
  * photos by file name.
  */
+import * as DocumentPicker from 'expo-document-picker';
 import * as MediaLibrary from 'expo-media-library';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,7 +29,6 @@ import { useDeleteWithUndo } from '../hooks/useDeleteWithUndo';
 import { useDraftActions, useRecentItems } from '../hooks/useRecentItems';
 import { prepareGalleryImage } from '../utils/galleryImport';
 import { goBackOr } from '../utils/navigation';
-import { pickPdfs } from '../utils/pdf';
 import type { ScanDraft } from '../utils/scanDraft';
 
 /** How many of the phone's newest photos are read for the strip and for name search. */
@@ -127,9 +127,12 @@ export default function SearchScreen() {
     }
   };
 
+  /** Any file from the phone: PDFs open in the PDF viewer, everything else in the file viewer. */
   const openPhoneFiles = async () => {
-    const [pdf] = await pickPdfs(false);
-    if (pdf) router.push({ pathname: '/pdf-viewer', params: { uri: pdf.uri, name: pdf.name } });
+    const picked = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+    const file = picked.canceled ? undefined : picked.assets[0];
+    if (!file) return;
+    router.push({ pathname: '/file-viewer', params: { uri: file.uri, name: file.name, mime: file.mimeType ?? '' } });
   };
 
   const sectionTitle = (t: string, right?: string) => (

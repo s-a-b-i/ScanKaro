@@ -86,7 +86,7 @@ export default function PdfViewerScreen() {
       <ScreenHeader
         title={title}
         subtitle={pageCount === null ? 'Opening…' : `${pageCount} page${pageCount === 1 ? '' : 's'}`}
-        onBack={() => goBackOr(router, '/pdf-tools')}
+        onBack={() => goBackOr(router, '/(tabs)')}
         right={
           <Pressable
             onPress={() => void share()}
