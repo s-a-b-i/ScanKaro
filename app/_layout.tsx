@@ -82,6 +82,7 @@ export default function RootLayout() {
         <Stack.Screen name="pdf-tools" />
         <Stack.Screen name="search" options={{ animation: 'fade' }} />
         <Stack.Screen name="pdf-viewer" />
+        <Stack.Screen name="file-viewer" />
         <Stack.Screen name="qr" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="qr-create" />
         <Stack.Screen name="qr-history" />

@@ -13,8 +13,8 @@ import { draftPagePaths, filePath } from './scanDraft';
 const OWN_FILE =
   /^(page|preview|thumb|scan|scan-crop|import)-.*\.jpg$|-pdf-thumbnail-\d+-\d+\.jpg$| \((long|images)\)\.(jpg|zip)$|\.(docx|xlsx|pptx)$/;
 
-/** Cache sub-folders filled by the scanner, pickers, image tools and PDF tools. */
-const TEMP_DIRS = ['ImageManipulator', 'ImagePicker', 'DocumentPicker', 'mlkit_docscan_ui_client', 'pdf'];
+/** Cache sub-folders filled by the scanner, pickers, image tools, PDF tools and opened files. */
+const TEMP_DIRS = ['ImageManipulator', 'ImagePicker', 'DocumentPicker', 'mlkit_docscan_ui_client', 'pdf', 'opened'];
 
 function entries() {
   try {
