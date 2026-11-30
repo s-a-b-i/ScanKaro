@@ -13,7 +13,7 @@ type IconName = ComponentProps<typeof MaterialIcons>['name'];
  * Icons sit slightly dimmed against text (a softer, more refined look than full ink).
  * Pass `dim={false}` where an icon must be at full strength.
  */
-const ICON_OPACITY = 0.82;
+const ICON_OPACITY = 0.95;
 
 type GlyphProps = {
   name: IconName;

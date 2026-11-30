@@ -9,11 +9,14 @@ import { PressScale } from './motion';
 /** Height of the floating tab bar (see app/(tabs)/_layout.tsx). */
 export const TAB_BAR_HEIGHT = 68;
 export const TAB_BAR_GAP = 12;
+/** The round scan button that floats on the right, above the tab bar. */
+export const SCAN_FAB = 60;
+export const SCAN_FAB_GAP = 12;
 
-/** Bottom padding a tab screen needs so its last item clears the floating tab bar. */
+/** Bottom padding a tab screen needs so its last item clears the tab bar and the scan button above it. */
 export function useTabBarInset(extra = 24) {
   const insets = useSafeAreaInsets();
-  return TAB_BAR_HEIGHT + Math.max(insets.bottom, TAB_BAR_GAP) + extra;
+  return TAB_BAR_HEIGHT + Math.max(insets.bottom, TAB_BAR_GAP) + SCAN_FAB + SCAN_FAB_GAP + extra;
 }
 
 export const shadows = StyleSheet.create({

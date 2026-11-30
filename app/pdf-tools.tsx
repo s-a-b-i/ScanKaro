@@ -1,17 +1,18 @@
 import { File } from 'expo-file-system';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { ComponentProps, useState } from 'react';
-import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AmbientWash } from '../components/AmbientWash';
-import { Enter } from '../components/motion';
+import { Enter, PressScale } from '../components/motion';
 import { Icon } from '../components/Icon';
 import { GlassBackground } from '../components/Glass';
 import { KeyboardAvoid } from '../components/KeyboardAvoid';
 import { SearchField } from '../components/SearchField';
 import { LoadingOverlay } from '../components/LoadingOverlay';
-import { shadows, useTabBarInset } from '../components/ui';
+import { useTabBarInset } from '../components/ui';
 import type { PastelName } from '../constants/pastel';
 import { useTheme } from '../constants/theme';
 import { goBackOr } from '../utils/navigation';
@@ -106,46 +107,76 @@ type Tool = {
 };
 
 const COLS = 4;
+const GAP = 10;
+/** Horizontal padding of the Tools scroll view (each side). */
+const SIDE = 20;
+
+const styles = StyleSheet.create({
+  bead: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  beadRim: { borderRadius: 27, borderWidth: 1.2 },
+});
+
+/** One accent per section, so the sections read apart at a glance (light / dark). */
+const SECTION_ACCENT: Record<ToolSection, { light: { bg: string; fg: string }; dark: { bg: string; fg: string } }> = {
+  Scan: { light: { bg: '#dce7fd', fg: '#1a56db' }, dark: { bg: '#173d82', fg: '#7aa7ff' } },
+  Import: { light: { bg: '#d6f1f7', fg: '#0b7f9c' }, dark: { bg: '#0d4a58', fg: '#6fd3ea' } },
+  Convert: { light: { bg: '#e3e7fb', fg: '#3f51b5' }, dark: { bg: '#23295a', fg: '#9aa8f5' } },
+  Edit: { light: { bg: '#ece4fb', fg: '#7046c9' }, dark: { bg: '#2e2350', fg: '#b9a0f0' } },
+  Utilities: { light: { bg: '#fbefd9', fg: '#b7791f' }, dark: { bg: '#3d2e14', fg: '#f0c27a' } },
+};
 
 /**
- * Hairline grid: each section is one white panel split by fine lines into a 4-column grid of
- * bare icons with a short label (no icon chips). Pressing a cell tints it softly.
+ * Icon grid: 4 per row with even gaps and no filler cells. Each tool is its icon on a tinted
+ * badge in the section's colour, with a label that has room for two lines, so every row is
+ * the same height. No card behind it; the tool gives a little when pressed.
  */
 function ToolGrid({ items }: { items: Tool[] }) {
   const { isDark } = useTheme();
-  const line = isDark ? 'rgba(255,255,255,0.07)' : '#EBF1F7';
-  const rows = Math.ceil(items.length / COLS);
-  // Blank cells finish the last row so the lines line up.
-  const cells: (Tool | null)[] = [...items, ...Array(rows * COLS - items.length).fill(null)];
+  const { width } = useWindowDimensions();
+  const cardW = Math.floor((width - SIDE * 2 - GAP * (COLS - 1)) / COLS);
   return (
-    <View className="flex-row flex-wrap overflow-hidden rounded-[22px] bg-surface-container-lowest" style={shadows.soft}>
-      {cells.map((tool, i) => {
-        const lastCol = i % COLS === COLS - 1;
-        const lastRow = Math.floor(i / COLS) === rows - 1;
-        const edges = {
-          width: '25%' as const,
-          borderRightWidth: lastCol ? 0 : StyleSheet.hairlineWidth * 2,
-          borderBottomWidth: lastRow ? 0 : StyleSheet.hairlineWidth * 2,
-          borderColor: line,
-        };
-        if (!tool) return <View key={`blank-${i}`} style={edges} />;
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: GAP }}>
+      {items.map((tool) => {
+        const accent = SECTION_ACCENT[tool.section][isDark ? 'dark' : 'light'];
         return (
-          <Pressable
+          <PressScale
             key={tool.key}
             onPress={tool.onPress}
             accessibilityRole="button"
             accessibilityLabel={tool.label}
-            className="items-center px-1 pb-3.5 pt-4 active:bg-primary-container"
-            style={edges}
+            wrapperStyle={{ width: cardW }}
+            scale={0.96}
+            className="items-center px-0.5 pb-1 pt-1"
           >
-            <Icon name={tool.icon} size={25} className="text-primary" />
-            <Text
-              className="mt-2 text-center font-inter-medium text-[12px] leading-[15px] text-on-surface"
-              numberOfLines={2}
-            >
-              {tool.label}
-            </Text>
-          </Pressable>
+            {/* Liquid-glass bead: tinted glass, light caught on the top half, a bright rim. */}
+            <View style={styles.bead}>
+              <LinearGradient
+                colors={isDark ? [`${accent.bg}ee`, `${accent.bg}99`] : [`${accent.bg}`, `${accent.bg}b3`]}
+                start={{ x: 0.2, y: 0 }}
+                end={{ x: 0.8, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <LinearGradient
+                colors={[`rgba(255,255,255,${isDark ? 0.18 : 0.75})`, 'rgba(255,255,255,0)']}
+                locations={[0, 0.55]}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={[StyleSheet.absoluteFill, styles.beadRim, { borderColor: isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.95)' }]} />
+              <Icon name={tool.icon} size={26} dim={false} color={accent.fg} />
+            </View>
+            <View style={{ height: 32, marginTop: 8, justifyContent: 'center' }}>
+              <Text className="text-center font-inter-medium text-[11.5px] leading-[15px] text-on-surface" numberOfLines={2}>
+                {tool.label}
+              </Text>
+            </View>
+          </PressScale>
         );
       })}
     </View>
@@ -763,10 +794,9 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
                 onPress={() => setToolSection(name)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
-                className={`h-9 justify-center rounded-full px-4 ${
-                  active ? 'bg-primary' : 'bg-surface-container-lowest'
-                }`}
+                className={`h-9 justify-center overflow-hidden rounded-full px-4 ${active ? 'bg-primary' : ''}`}
               >
+                {active ? null : <GlassBackground radius={18} noBlur />}
                 <Text className={`font-inter-semibold text-[14px] ${active ? 'text-on-primary' : 'text-on-surface'}`}>
                   {name}
                 </Text>
