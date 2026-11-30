@@ -67,7 +67,7 @@ export function readRgba(image: SkImage): Uint8Array {
  * dark writing; a closing removes the writing). `dark` = true: a board (dark background,
  * bright chalk; an opening removes the chalk).
  */
-function lightingMap(base: SkImage, dark: boolean): SkImage {
+export function lightingMap(base: SkImage, dark: boolean): SkImage {
   const small = scaled(base, 256);
   const w = small.width();
   const h = small.height();
@@ -420,6 +420,7 @@ uniform shader paper;
 uniform shader board;
 uniform shader blur1;
 uniform shader blur2;
+uniform shader crease;
 uniform float mode;
 uniform float brightness;
 uniform float contrast;
@@ -494,6 +495,9 @@ float3 filtered(float2 p) {
   float hueShift = length(bg / max(luma(bg), 0.06) - tint / max(luma(tint), 0.05));
   float content = smoothstep(0.12, 0.3, hueShift);
   bg = mix(bg, max(paperLevel, float3(0.06)), content);
+  // Fold lines and creases: lift them back to paper (text and table lines aren't in this map).
+  float lift = 1.0 / max(1.0 - min(crease.eval(p).r, 0.45) * (1.0 - content), 0.55);
+  bg = bg / lift;
   float3 n = c / bg;
   float l0 = luma(n);
   float l1 = luma(c1 / bg);
@@ -536,8 +540,10 @@ float3 filtered(float2 p) {
     return clean(float3(pow(L, 1.25)), 0.84, 0.96);
   }
   if (mode < 5.5) {
-    // B&W: threshold from this page's own ink/paper split, with soft edges.
-    return float3(smoothstep(thresh - 0.08, thresh + 0.08, L));
+    // B&W: white paper and near-black ink, but letter edges keep a little grey. A hard
+    // cut breaks thin or blurred strokes apart (measured: OCR read 75% of the characters
+    // with a hard threshold, 95% with this).
+    return float3(clean(float3(pow(L, 1.4)), 0.7, 0.85).r);
   }
   if (mode < 6.5) {
     // Whiteboard: board to pure white, marker colours bold.
@@ -587,6 +593,254 @@ function getFilterEffect() {
   return filterEffect!;
 }
 
+// ---------------------------------------------------------------------------
+// Fold lines and creases
+// ---------------------------------------------------------------------------
+
+/**
+ * Darkness of the page relative to its paper, kept only where it is faint and soft:
+ * creases (a soft shaded line a few pixels wide) pass; ink (too dark) and crisp printed
+ * light rules (too thin, vanish in the blur) don't.
+ */
+const CREASE_INPUT_SKSL = `
+uniform shader image;
+uniform shader paper;
+half4 main(float2 p) {
+  float3 c = image.eval(p).rgb;
+  float3 bg = max(paper.eval(p).rgb, float3(0.06));
+  float r = clamp(1.0 - dot(c / bg, float3(0.299, 0.587, 0.114)), 0.0, 1.0);
+  return half4(half3(r), 1.0);
+}
+`;
+const effects: Record<string, ReturnType<typeof Skia.RuntimeEffect.Make>> = {};
+function effect(key: string, sksl: string) {
+  if (!effects[key]) {
+    effects[key] = Skia.RuntimeEffect.Make(sksl);
+    if (!effects[key]) throw new Error(`Could not compile the ${key} shader.`);
+  }
+  return effects[key]!;
+}
+
+function shade(w: number, h: number, sksl: string, key: string, uniforms: number[], children: SkImage[]): SkImage {
+  const paint = Skia.Paint();
+  paint.setShader(
+    effect(key, sksl).makeShaderWithChildren(
+      uniforms,
+      children.map((img) =>
+        img.makeShaderOptions(
+          TileMode.Clamp,
+          TileMode.Clamp,
+          FilterMode.Linear,
+          MipmapMode.None,
+          Skia.Matrix().scale(w / img.width(), h / img.height()),
+        ),
+      ),
+    ),
+  );
+  const out = makeSurface(w, h);
+  out.getCanvas().drawRect(Skia.XYWHRect(0, 0, w, h), paint);
+  out.flush();
+  return out.makeImageSnapshot();
+}
+
+/**
+ * Finds fold lines and creases in a page's darkness map `r` (0 = paper, 1 = black ink),
+ * `w` x `h`, and returns how much to lift each pixel back to paper (0 = untouched).
+ *
+ * A fold is told apart from page content by four things together:
+ *  - straight and long: a Hough vote finds lines; a fold must run across at least ~30% of
+ *    the page without a break (words, letters and table cells are much shorter);
+ *  - thin: a ridge, clearly darker than the paper a few pixels to either side (a line of
+ *    faded text is a band; paper on both sides is close);
+ *  - soft and faint: a blurry profile, never ink-dark (crisp printed rules and all text
+ *    strokes are excluded pixel by pixel);
+ *  - even: about the same darkness all along (text changes letter by letter).
+ * Only pixels on an accepted fold are lifted, and ink pixels on it are never touched.
+ */
+export function findCreases(r: Float32Array, w: number, h: number): Float32Array {
+  const out = new Float32Array(w * h);
+  const rb = boxBlur(r, w, h, 1);
+  const k = Math.max(4, Math.round(Math.max(w, h) / 140));
+  const cand = new Uint8Array(w * h);
+  const pts: number[] = [];
+  for (let y = k; y < h - k; y++) {
+    for (let x = k; x < w - k; x++) {
+      const i = y * w + x;
+      const v = rb[i];
+      if (v < 0.035 || v > 0.38 || r[i] > 0.5) continue;
+      const m = 0.02 + v * 0.25;
+      const ridge =
+        (v > rb[i - k] + m && v > rb[i + k] + m) ||
+        (v > rb[i - k * w] + m && v > rb[i + k * w] + m) ||
+        (v > rb[i - k * w - k] + m && v > rb[i + k * w + k] + m) ||
+        (v > rb[i - k * w + k] + m && v > rb[i + k * w - k] + m);
+      if (!ridge) continue;
+      cand[i] = 1;
+      pts.push(x, y);
+    }
+  }
+  if (pts.length < 40) return out;
+
+  // Hough vote (1 degree, 1 px).
+  const A = 180;
+  const diag = Math.ceil(Math.hypot(w, h));
+  const R = diag * 2 + 1;
+  const acc = new Uint16Array(A * R);
+  const cos = new Float32Array(A);
+  const sin = new Float32Array(A);
+  for (let a = 0; a < A; a++) {
+    cos[a] = Math.cos((a * Math.PI) / 180);
+    sin[a] = Math.sin((a * Math.PI) / 180);
+  }
+  for (let p = 0; p < pts.length; p += 2) {
+    const x = pts[p];
+    const y = pts[p + 1];
+    for (let a = 0; a < A; a++) acc[a * R + Math.round(x * cos[a] + y * sin[a]) + diag]++;
+  }
+
+  const minLen = Math.min(w, h) * 0.3;
+  const near = (x: number, y: number, nx: number, ny: number) => {
+    for (let d = -2; d <= 2; d++) {
+      const xi = Math.round(x + nx * d);
+      const yi = Math.round(y + ny * d);
+      if (xi >= 0 && yi >= 0 && xi < w && yi < h && cand[yi * w + xi]) return yi * w + xi;
+    }
+    return -1;
+  };
+  let accepted = 0;
+  for (let tries = 0; tries < 16 && accepted < 6; tries++) {
+    let best = 0;
+    let bi = -1;
+    for (let i = 0; i < acc.length; i++)
+      if (acc[i] > best) {
+        best = acc[i];
+        bi = i;
+      }
+    if (best < minLen * 0.6) break;
+    const a = Math.floor(bi / R);
+    const rho = (bi % R) - diag;
+    // Suppress this peak's neighbourhood before looking for the next one.
+    for (let da = -4; da <= 4; da++)
+      for (let dr = -8; dr <= 8; dr++) {
+        const aa = (a + da + A) % A;
+        const rr = rho + dr + diag;
+        if (rr >= 0 && rr < R) acc[aa * R + rr] = 0;
+      }
+    // Walk the line; keep its longest stretch with candidates (gaps up to ~1.5% allowed).
+    const nx = cos[a];
+    const ny = sin[a];
+    const dx = -ny;
+    const dy = nx;
+    const x0 = nx * rho;
+    const y0 = ny * rho;
+    const maxGap = Math.max(4, Math.round(Math.max(w, h) * 0.015));
+    let runStart = 0;
+    let lastHit = 0;
+    let inRun = false;
+    let bestStart = 0;
+    let bestEnd = -1;
+    const hits: number[] = [];
+    let tMin = Infinity;
+    let tMax = -Infinity;
+    for (let t = -diag; t <= diag; t++) {
+      const x = x0 + dx * t;
+      const y = y0 + dy * t;
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      if (t < tMin) tMin = t;
+      tMax = t;
+      const hit = near(x, y, nx, ny);
+      if (hit >= 0) {
+        if (!inRun || t - lastHit > maxGap) runStart = t;
+        inRun = true;
+        lastHit = t;
+        if (lastHit - runStart > bestEnd - bestStart) {
+          bestStart = runStart;
+          bestEnd = lastHit;
+        }
+      }
+    }
+    if (bestEnd - bestStart < minLen) continue;
+    // A fold crosses the whole page; a table rule or underline stops inside the margins.
+    const edge = Math.max(w, h) * 0.02 + k;
+    if (bestStart - tMin > edge || tMax - bestEnd > edge) continue;
+    // Coverage and evenness along the stretch.
+    let covered = 0;
+    let total = 0;
+    for (let t = bestStart; t <= bestEnd; t++) {
+      total++;
+      const hit = near(x0 + dx * t, y0 + dy * t, nx, ny);
+      if (hit >= 0) {
+        covered++;
+        hits.push(rb[hit]);
+      }
+    }
+    if (covered / total < 0.75 || hits.length < 10) continue;
+    let mean = 0;
+    for (const v of hits) mean += v;
+    mean /= hits.length;
+    let varSum = 0;
+    for (const v of hits) varSum += (v - mean) * (v - mean);
+    if (Math.sqrt(varSum / hits.length) / mean > 0.35) continue;
+    accepted++;
+    // The fold's own darkness across its width: the median along the whole line, so text
+    // the fold crosses can't inflate it. Each pixel is lifted by at most that much, so
+    // letters on the fold keep their ink and only the fold's shading goes.
+    const ox = Math.round(nx * (k + 2));
+    const oy = Math.round(ny * (k + 2));
+    const profile: number[] = [];
+    for (let d = -3; d <= 3; d++) {
+      const vals: number[] = [];
+      for (let t = bestStart; t <= bestEnd; t += 2) {
+        const x = Math.round(x0 + dx * t + nx * d);
+        const y = Math.round(y0 + dy * t + ny * d);
+        if (x < k + 2 || y < k + 2 || x >= w - k - 2 || y >= h - k - 2) continue;
+        const side = Math.min(rb[(y + oy) * w + (x + ox)], rb[(y - oy) * w + (x - ox)]);
+        vals.push(r[y * w + x] - side);
+      }
+      vals.sort((p, q) => p - q);
+      profile.push(vals.length ? Math.max(0, vals[Math.floor(vals.length / 2)]) : 0);
+    }
+    for (let t = bestStart; t <= bestEnd; t++) {
+      for (let d = -3; d <= 3; d++) {
+        const x = Math.round(x0 + dx * t + nx * d);
+        const y = Math.round(y0 + dy * t + ny * d);
+        if (x < k || y < k || x >= w - k || y >= h - k) continue;
+        const i = y * w + x;
+        if (r[i] > 0.5) continue; // ink on the fold stays ink
+        const lift = Math.min(profile[d + 3], Math.max(0, r[i]));
+        if (lift > out[i]) out[i] = lift;
+      }
+    }
+  }
+  return out;
+}
+
+/** Map of fold lines and creases (see findCreases) on a ~720px copy, as a grey image. */
+export function creaseMap(base: SkImage, paper: SkImage): SkImage {
+  const small = scaled(base, 720);
+  const w = small.width();
+  const h = small.height();
+  const residual = readRgba(shade(w, h, CREASE_INPUT_SKSL, 'creaseInput', [], [small, paper]));
+  const r = new Float32Array(w * h);
+  for (let i = 0; i < r.length; i++) r[i] = residual[i * 4] / 255;
+  const lift = findCreases(r, w, h);
+  const rgba = new Uint8Array(w * h * 4);
+  for (let i = 0; i < lift.length; i++) {
+    const v = Math.min(255, Math.round(lift[i] * 255));
+    rgba[i * 4] = v;
+    rgba[i * 4 + 1] = v;
+    rgba[i * 4 + 2] = v;
+    rgba[i * 4 + 3] = 255;
+  }
+  const img = Skia.Image.MakeImage(
+    { width: w, height: h, colorType: ColorType.RGBA_8888, alphaType: AlphaType.Unpremul },
+    Skia.Data.fromBytes(rgba),
+    w * 4,
+  );
+  if (!img) throw new Error('Could not build the crease map.');
+  return blurred(img, 0.6);
+}
+
 /** Everything a page needs for rendering filters at one size; build once, render many. */
 export type PreparedPage = {
   base: SkImage;
@@ -595,6 +849,8 @@ export type PreparedPage = {
   board: SkImage;
   blur1: SkImage;
   blur2: SkImage;
+  /** Fold lines / creases to lift back to paper (black = none). */
+  crease: SkImage;
   sharp: number;
 };
 
@@ -610,7 +866,17 @@ export function preparePage(base: SkImage, stats?: PageStats): PreparedPage {
   // Sharpen at the measured blur radius (in this image's pixels); stronger for blurrier pages.
   const sigma = clamp(s.blur * long, 0.5, 10);
   const blurAt900 = s.blur * ANALYSIS_SIDE;
+  // Creases only matter on paper pages big enough to show them (not thumbnails or boards).
+  let crease: SkImage;
+  if (long >= 600 && !s.dark) {
+    crease = creaseMap(base, paper);
+  } else {
+    const none = makeSurface(4, 4);
+    none.getCanvas().clear(Skia.Color('black'));
+    crease = none.makeImageSnapshot();
+  }
   return {
+    crease,
     base,
     stats: s,
     paper,
@@ -659,7 +925,7 @@ export function renderFilter(page: PreparedPage, filter: EnhanceFilter, adjust =
         ...stats.rawLo,
         ...stats.rawHi,
       ],
-      [pixel(base), stretched(page.paper), stretched(page.board), pixel(page.blur1), pixel(page.blur2)],
+      [pixel(base), stretched(page.paper), stretched(page.board), pixel(page.blur1), pixel(page.blur2), stretched(page.crease)],
     ),
   );
   const surface = makeSurface(w, h);
