@@ -33,7 +33,7 @@ type PagePreview = {
 /** Builds the preview and thumbnails for one page (native rendering, cached per filter). */
 async function buildPreview(pageUri: string): Promise<PagePreview> {
   const preview = await createFilterPreview(pageUri, PREVIEW_MAX_SIDE, 88);
-  const thumb = await createFilterPreview(pageUri, THUMB_MAX_SIDE, 80);
+  const thumb = await createFilterPreview(pageUri, THUMB_MAX_SIDE, 80, preview.stats);
   const thumbs = {} as Record<EnhanceFilter, string>;
   for (const { key } of ENHANCE_FILTERS) thumbs[key] = thumb.render(key);
   return {
