@@ -22,8 +22,8 @@ export type GlassVariant =
   | 'media';
 
 const TINT: Record<GlassVariant, { light: string; dark: string }> = {
-  regular: { light: 'rgba(250,250,252,0.78)', dark: 'rgba(30,32,38,0.8)' },
-  sheet: { light: 'rgba(250,250,252,0.86)', dark: 'rgba(28,30,36,0.88)' },
+  regular: { light: 'rgba(250,251,253,0.78)', dark: 'rgba(20,30,50,0.8)' },
+  sheet: { light: 'rgba(250,251,253,0.86)', dark: 'rgba(17,26,44,0.9)' },
   media: { light: 'rgba(0,0,0,0.35)', dark: 'rgba(0,0,0,0.35)' },
 };
 

@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientWash } from '../../components/AmbientWash';
 
 import { CloudWisps, DocScanArt, ScanLogo } from '../../components/ScanArt';
+import { FileIcon, FolderIcon } from '../../components/FileIcons';
+import { GlassBackground, GlassButton } from '../../components/Glass';
 import { Enter, PressScale } from '../../components/motion';
 import { DocumentListItem } from '../../components/DocumentListItem';
 import { DraftListItem, draftTitle } from '../../components/DraftListItem';
@@ -57,7 +59,6 @@ export default function HomeScreen() {
     { key: 'locker', title: 'Locker', hint: 'Private, PIN protected', icon: 'lock', onPress: () => router.push('/locker') },
   ];
 
-  const [featured, ...rest] = shortcuts;
 
   const hour = new Date().getHours();
   const greeting = hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -109,22 +110,12 @@ export default function HomeScreen() {
               ScanKaro
             </Text>
           </View>
-          <Pressable
-            onPress={showHelp}
-            accessibilityLabel="How to scan"
-            className="mr-2 h-11 w-11 items-center justify-center rounded-full bg-surface-container-lowest active:opacity-70"
-            style={shadows.soft}
-          >
+          <GlassButton onPress={showHelp} accessibilityLabel="How to scan" size={44} className="mr-2" style={shadows.soft}>
             <Icon name="help-outline" size={22} className="text-primary" />
-          </Pressable>
-          <Pressable
-            onPress={() => router.push('/(tabs)/settings')}
-            accessibilityLabel="Settings"
-            className="h-11 w-11 items-center justify-center rounded-full bg-surface-container-lowest active:opacity-70"
-            style={shadows.soft}
-          >
+          </GlassButton>
+          <GlassButton onPress={() => router.push('/(tabs)/settings')} accessibilityLabel="Settings" size={44} style={shadows.soft}>
             <Icon name="settings" size={21} className="text-primary" />
-          </Pressable>
+          </GlassButton>
         </View>
         </Enter>
 
@@ -134,9 +125,10 @@ export default function HomeScreen() {
           onPress={() => router.push('/search')}
           accessibilityRole="search"
           accessibilityLabel="Search documents"
-          className="mt-5 h-[52px] flex-row items-center rounded-full bg-surface-container-lowest px-5 active:opacity-80"
+          className="mt-5 h-[52px] flex-row items-center overflow-hidden rounded-full px-5 active:opacity-80"
           style={shadows.soft}
         >
+          <GlassBackground radius={26} />
           <Icon name="search" size={22} className="text-primary" />
           <Text className="ml-2.5 flex-1 font-inter text-[16px] text-on-surface-variant" numberOfLines={1}>
             Search documents and text
@@ -206,78 +198,40 @@ export default function HomeScreen() {
                 <Icon name="chevron-right" size={20} className="text-primary" />
               </Pressable>
             </View>
-            {/* Bento: the featured tool as a tall satin card, the rest as white tiles. */}
-            <View className="flex-row gap-2.5" style={{ height: BENTO_ROW * 2 + 10 }}>
-              <PressScale
-                onPress={featured.onPress}
-                accessibilityRole="button"
-                accessibilityLabel={`${featured.title}. ${featured.hint}`}
-                scale={0.97}
-                wrapperStyle={{ flex: 1 }}
-                style={[styles.bentoFeatured, { shadowColor: a.glow, backgroundColor: a.hero[1] }]}
-              >
-                <LinearGradient
-                  colors={a.hero}
-                  locations={[0, 0.4, 1]}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={[StyleSheet.absoluteFill, { borderRadius: 22 }]}
-                />
-                <LinearGradient
-                  colors={['rgba(255,255,255,0.2)', 'rgba(255,255,255,0)']}
-                  locations={[0, 0.5]}
-                  style={[StyleSheet.absoluteFill, { borderRadius: 22 }]}
-                />
-                <View className="flex-1 justify-between p-4">
-                  <Icon name={featured.icon} size={28} className="text-[#ffffff]" />
-                  <View>
-                    <Text className="font-inter-bold text-[17px] text-[#ffffff]">{featured.title}</Text>
-                    <Text className="mt-0.5 font-inter text-[12.5px] leading-[17px]" style={{ color: 'rgba(255,255,255,0.86)' }}>
-                      {featured.hint}
+            {/* 2 x 2 glass cards: glossy coloured badge, name, one-line hint, arrow. */}
+            <View className="flex-row flex-wrap" style={{ gap: 12 }}>
+              {shortcuts.map((sc) => {
+                const tint = TOOL_TINT[sc.key] ?? TOOL_TINT.id;
+                return (
+                  <PressScale
+                    key={sc.key}
+                    onPress={sc.onPress}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${sc.title}. ${sc.hint}`}
+                    scale={0.96}
+                    wrapperStyle={{ width: '47.9%' }}
+                    className="overflow-hidden rounded-[20px] p-3.5"
+                    style={shadows.soft}
+                  >
+                    <GlassBackground radius={20} />
+                    <View className="flex-row items-start justify-between">
+                      <View style={styles.badge}>
+                        <LinearGradient colors={tint} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={StyleSheet.absoluteFill} />
+                        <LinearGradient colors={['rgba(255,255,255,0.5)', 'rgba(255,255,255,0)']} locations={[0, 0.55]} style={StyleSheet.absoluteFill} />
+                        <View style={[StyleSheet.absoluteFill, styles.badgeRim]} />
+                        <Icon name={sc.icon} size={21} dim={false} className="text-[#ffffff]" />
+                      </View>
+                      <Icon name="arrow-outward" size={18} className="text-on-surface-variant" />
+                    </View>
+                    <Text className="mt-3 font-inter-semibold text-[15px] text-on-surface" numberOfLines={1}>
+                      {sc.title}
                     </Text>
-                  </View>
-                </View>
-              </PressScale>
-              <View className="gap-2.5" style={{ flex: 1.3 }}>
-                <View className="flex-1 flex-row gap-2.5">
-                  {[rest[0], rest[1]].map((sc) => (
-                    <PressScale
-                      key={sc.key}
-                      onPress={sc.onPress}
-                      accessibilityRole="button"
-                      accessibilityLabel={sc.title}
-                      scale={0.95}
-                      wrapperStyle={{ flex: 1 }}
-                      className="flex-1 justify-between rounded-[20px] bg-surface-container-lowest p-3"
-                      style={shadows.soft}
-                    >
-                      <Icon name={sc.icon} size={23} className="text-primary" />
-                      <Text className="font-inter-semibold text-[13px] text-on-surface" numberOfLines={1}>
-                        {sc.title}
-                      </Text>
-                    </PressScale>
-                  ))}
-                </View>
-                <PressScale
-                  onPress={rest[2].onPress}
-                  accessibilityRole="button"
-                  accessibilityLabel={rest[2].title}
-                  scale={0.97}
-                  wrapperStyle={{ flex: 1 }}
-                  className="flex-1 flex-row items-center gap-3 rounded-[20px] bg-surface-container-lowest px-3.5"
-                  style={shadows.soft}
-                >
-                  <Icon name={rest[2].icon} size={23} className="text-primary" />
-                  <View className="min-w-0 flex-1">
-                    <Text className="font-inter-semibold text-[13px] text-on-surface" numberOfLines={1}>
-                      {rest[2].title}
+                    <Text className="mt-0.5 font-inter text-[12.5px] text-on-surface-variant" numberOfLines={1}>
+                      {sc.hint}
                     </Text>
-                    <Text className="font-inter text-[11.5px] text-on-surface-variant" numberOfLines={1}>
-                      {rest[2].hint}
-                    </Text>
-                  </View>
-                </PressScale>
-              </View>
+                  </PressScale>
+                );
+              })}
             </View>
             </Enter>
 
@@ -296,9 +250,7 @@ export default function HomeScreen() {
             </View>
             {recent.length === 0 ? (
               <View className="flex-row items-center gap-4 rounded-[24px] bg-surface-container-lowest p-4" style={shadows.soft}>
-                <View className="h-12 w-12 items-center justify-center rounded-2xl bg-primary-container">
-                  <Icon name="description" size={24} className="text-primary" />
-                </View>
+                <FileIcon format="pdf" size={48} />
                 <View className="flex-1">
                   <Text className="font-inter-semibold text-[16px] text-on-surface">No documents yet</Text>
                   <Text className="mt-0.5 font-inter text-[13px] leading-[18px] text-on-surface-variant">
@@ -333,13 +285,13 @@ export default function HomeScreen() {
                   className="-mx-5"
                   contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
                 >
-                  {folders.map((folder) => (
+                  {folders.map((folder, i) => (
                     <Pressable
                       key={folder.id}
                       onPress={() => router.push(`/folder/${folder.id}`)}
-                      className="h-11 flex-row items-center gap-2 rounded-full bg-surface-container-lowest px-4 active:opacity-70"
+                      className="h-11 flex-row items-center gap-2 rounded-full bg-surface-container-lowest pl-2.5 pr-4 active:opacity-70"
                     >
-                      <Icon name="folder" size={18} className="text-primary" />
+                      <FolderIcon index={i} size={26} />
                       <Text className="font-inter-semibold text-[14px] text-on-surface">{folder.title}</Text>
                       <Text className="font-inter text-[13px] text-on-surface-variant">{folder.count}</Text>
                     </Pressable>
@@ -368,19 +320,17 @@ export default function HomeScreen() {
   );
 }
 
-/** Height of one bento row (the featured tile spans two). */
-const BENTO_ROW = 78;
+/** Each quick tool's badge colour (top-left to bottom-right). */
+const TOOL_TINT: Record<string, readonly [string, string]> = {
+  id: ['#4f8ef7', '#1a56db'],
+  qr: ['#2cc5d9', '#0e7490'],
+  translate: ['#9b8cf5', '#5a49c9'],
+  locker: ['#6b7a90', '#1e293b'],
+};
 
 const styles = StyleSheet.create({
-  bentoFeatured: {
-    flex: 1,
-    borderRadius: 22,
-    overflow: 'hidden',
-    shadowOpacity: 0.28,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
+  badge: { width: 42, height: 42, borderRadius: 13, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  badgeRim: { borderRadius: 13, borderWidth: 1, borderColor: 'rgba(255,255,255,0.55)' },
   heroShadow: {
     shadowOpacity: 0.34,
     shadowRadius: 22,
