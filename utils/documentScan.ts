@@ -3,11 +3,12 @@ import { Image } from 'react-native';
 
 import { DocumentCorners } from './documentFrame';
 import { detectPageCornersFromImage } from './opencvDocumentScan';
+import { detectPageQuad } from './pageDetector';
 import { detectPaper } from './paperDetection';
 import { readSmallPixels, warpToFile } from './skiaImage';
 
 /** Long side of the copy used for page detection. Page outlines are big shapes. */
-const DETECT_MAX_SIDE = 256;
+const DETECT_MAX_SIDE = 320;
 
 export type DocumentDetectionResult = {
   corners: DocumentCorners;
@@ -48,8 +49,17 @@ export async function getImageSizeFromUri(uri: string): Promise<{ width: number;
 export async function detectDocumentFromUri(uri: string): Promise<DocumentDetectionResult | null> {
   try {
     const image = await readSmallPixels(uri, DETECT_MAX_SIDE);
-    // Colour-based paper detection first (robust on busy backgrounds), edges as fallback.
-    const corners = detectPaper(image) ?? detectPageCornersFromImage(image);
+    // Same detector as the live camera outline (utils/pageDetector.ts), so the crop frame
+    // starts where the outline was. The older colour / edge detectors are the fallback.
+    const gray = new Uint8Array(image.width * image.height);
+    for (let i = 0; i < gray.length; i++) {
+      gray[i] = (0.299 * image.data[i * 4] + 0.587 * image.data[i * 4 + 1] + 0.114 * image.data[i * 4 + 2]) | 0;
+    }
+    const found = detectPageQuad(gray, image.width, image.height);
+    const px = (p: { x: number; y: number }) => ({ x: p.x * image.width, y: p.y * image.height });
+    const corners: DocumentCorners | null = found
+      ? { topLeft: px(found.points[0]), topRight: px(found.points[1]), bottomRight: px(found.points[2]), bottomLeft: px(found.points[3]) }
+      : (detectPaper(image) ?? detectPageCornersFromImage(image));
     if (!corners) return null;
 
     return {
