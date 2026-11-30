@@ -17,13 +17,11 @@ import { Icon } from '../components/Icon';
 import { GlassBackground, GlassButton } from '../components/Glass';
 import { Appear, EASE_OUT, PressScale } from '../components/motion';
 import { LoadingOverlay } from '../components/LoadingOverlay';
+import { DocCamera, type DocCameraHandle, type LiveQuad } from '../components/scan/DocCamera';
+import { LiveQuadOverlay } from '../components/scan/LiveQuadOverlay';
 import { BARCODE_TYPES, QrResultSheet } from '../components/scan/QrResultSheet';
 import { useScan } from '../context/ScanProvider';
-import {
-  isNativeDocumentScannerAvailable,
-  scanDocumentsNative,
-} from '../services/nativeDocumentScanner';
-import { cropDocumentFromUri } from '../utils/documentScan';
+import { cropDocumentFromUri, getImageSizeFromUri } from '../utils/documentScan';
 import { importFromGallery, prepareGalleryImage, type PreparedImport } from '../utils/galleryImport';
 import { composeIdCard } from '../utils/idCard';
 import { splitSpread } from '../utils/imageFiles';
@@ -37,8 +35,6 @@ import { goBackOr } from '../utils/navigation';
 
 const SCAN_MODES = ['auto', 'single', 'batch', 'id', 'passport', 'card', 'qr', 'receipt', 'book', 'whiteboard', 'slides', 'timestamp', 'idphoto'] as const;
 type ScanMode = (typeof SCAN_MODES)[number];
-/** Modes that capture several pages and then open Enhance with a matching filter. */
-const MULTI_MODES: ScanMode[] = ['auto', 'batch', 'book', 'whiteboard', 'slides', 'timestamp'];
 
 export default function ScanScreen() {
   const router = useRouter();
@@ -46,68 +42,19 @@ export default function ScanScreen() {
   const { folderId: folderParam, mode: modeParam, size: sizeParam } = useLocalSearchParams<{ folderId?: string; mode?: string; size?: string }>();
   const { pageCount, pages, setFolderId, addPage, discard } = useScan();
 
-  const [scanning, setScanning] = useState(false);
   const [mode, setMode] = useState<ScanMode>(() =>
     modeParam && (SCAN_MODES as readonly string[]).includes(modeParam) ? (modeParam as ScanMode) : 'single',
   );
-  const batchMode = mode === 'batch';
+  /** Keeps shooting: each page is cropped to its found edges and counted; Done opens Enhance. */
+  const batchMode = mode === 'batch' || mode === 'auto';
   const [importing, setImporting] = useState(false);
   const [busyMessage, setBusyMessage] = useState('Finding page edges…');
-
-  const nativeScanner = isNativeDocumentScannerAvailable();
 
   useEffect(() => {
     if (folderParam) {
       setFolderId(folderParam);
     }
   }, [folderParam, setFolderId]);
-
-  const openNativeScanner = useCallback(async () => {
-    if (scanning) return;
-
-    setScanning(true);
-    try {
-      const images = await scanDocumentsNative({
-        croppedImageQuality: 92,
-        maxNumDocuments: MULTI_MODES.includes(mode) ? 20 : mode === 'id' ? 2 : 1,
-      });
-
-      // Cancelled: stay on this screen so the user can try again or import instead.
-      if (!images?.length) return;
-
-      if (mode === 'id') {
-        await finishIdCard(images);
-        return;
-      }
-      if (mode === 'card') {
-        router.push({ pathname: '/card', params: { uri: images[0] } });
-        return;
-      }
-      if (mode === 'book') {
-        await finishBook(images);
-        return;
-      }
-      if (mode === 'whiteboard' || mode === 'slides' || mode === 'timestamp') {
-        await finishSpecial(images);
-        return;
-      }
-
-      images.forEach((uri) => addPage(uri));
-
-      if (mode === 'receipt') {
-        // Gray boosts faded thermal print without the colour shifts of Enhance.
-        router.push({ pathname: '/enhance', params: { filter: 'gray' } });
-        return;
-      }
-
-      // The native scanner already found, cropped and straightened the pages.
-      router.push('/enhance');
-    } catch (error) {
-      Alert.alert('Scanner error', error instanceof Error ? error.message : 'Could not open the document scanner.');
-    } finally {
-      setScanning(false);
-    }
-  }, [addPage, mode, router, scanning]);
 
   /** Puts front and back on one page, then opens Enhance (No Shadow keeps card photos natural). */
   const finishIdCard = async (cardUris: string[]) => {
@@ -125,14 +72,8 @@ export default function ScanScreen() {
         },
         {
           text: 'Scan the back',
-          onPress: async () => {
-            try {
-              const back = await scanDocumentsNative({ croppedImageQuality: 92, maxNumDocuments: 1 });
-              if (back?.length) await finishIdCard([front, back[0]]);
-            } catch (error) {
-              Alert.alert('Scanner error', error instanceof Error ? error.message : 'Could not open the scanner.');
-            }
-          },
+          // Stay on the camera: the next photo is the back.
+          onPress: () => setIdFront(front),
         },
       ]);
       return;
@@ -223,9 +164,14 @@ export default function ScanScreen() {
     }
 
     if (batchMode) {
-      // No crop screen in batch mode: crop to the detected page straight away.
-      const uri = page.corners ? await cropDocumentFromUri(page.uri, page.corners) : page.uri;
-      addPage(uri);
+      // No crop screen while shooting: crop to the found page now. The original photo and
+      // corners stay with the page, so Crop (from Enhance) starts from the found outline.
+      if (page.corners) {
+        const uri = await cropDocumentFromUri(page.uri, page.corners);
+        addPage(uri, null, { uri: page.uri, corners: page.corners });
+      } else {
+        addPage(page.uri);
+      }
       // From the camera, keep shooting (Done opens Enhance); a gallery photo goes on at once.
       if (source === 'gallery') router.push('/enhance');
       return;
@@ -279,6 +225,7 @@ export default function ScanScreen() {
   // Live camera
   // ---------------------------------------------------------------------------
   const cameraRef = useRef<CameraView>(null);
+  const docCamRef = useRef<DocCameraHandle>(null);
   const preview = useSharedValue(0);
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraReady, setCameraReady] = useState(false);
@@ -322,6 +269,20 @@ export default function ScanScreen() {
   const qrLocked = useRef(false);
   const reduced = useReducedMotion();
   const { width: W, height: H } = useWindowDimensions();
+
+  // Live page outline (every mode except QR and ID photo), in screen points.
+  const [livePoints, setLivePoints] = useState<{ x: number; y: number }[] | null>(null);
+  const lastLive = useRef<LiveQuad | null>(null);
+  const autoProgress = useSharedValue(0);
+  const stableSince = useRef(0);
+  const prevPoints = useRef<{ x: number; y: number }[] | null>(null);
+  /** Auto: the outline of the last auto-captured page; the next auto shot needs a new page. */
+  const lastAutoShot = useRef<{ x: number; y: number }[] | null>(null);
+  const lostSinceShot = useRef(true);
+  /** Frames in a row without a page: the outline hides (and Auto re-arms) only after a few. */
+  const misses = useRef(0);
+  const autoBusy = useRef(false);
+  const captureRef = useRef<() => Promise<void>>(async () => {});
 
   const group = GROUP_OF[mode];
   /** Modes whose intro was dismissed in this visit. */
@@ -433,15 +394,14 @@ export default function ScanScreen() {
   const pause = (ms: number) => new Promise((r) => setTimeout(r, reduced ? 0 : ms));
 
   const capture = async () => {
-    if (mode === 'auto') {
-      void openNativeScanner();
-      return;
-    }
     if (capturing || importing || !cameraReady || shot) return;
     setCapturing(true);
+    autoProgress.set(0);
+    // The outline seen at the moment of the shot: used if the photo itself gives no page.
+    const liveAtShot = lastLive.current;
     blink();
     try {
-      const photo = await cameraRef.current?.takePictureAsync({ quality: mode === 'idphoto' ? 1 : 0.92 });
+      const photo = await docCamRef.current?.capture();
       if (!photo?.uri) return;
       if (mode === 'idphoto') {
         // The preview fills the screen ("cover"): map the frame to photo pixels. The maker
@@ -463,17 +423,23 @@ export default function ScanScreen() {
       } catch {
         page = { uri: photo.uri, corners: null };
       }
+      if (!page.corners && liveAtShot) {
+        // Photo and live frames see the same view (both 4:3): reuse the live outline.
+        const size = await getImageSizeFromUri(page.uri);
+        const [tl, tr, br, bl] = liveAtShot.points.map((p) => ({ x: p.x * size.width, y: p.y * size.height }));
+        page = { ...page, corners: { topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl } };
+      }
 
-      // Show the found page on the frozen photo (photo pixels -> screen, "cover" fit).
-      if (page.corners && photo.width && photo.height) {
-        const toWorking = Math.min(1, 3000 / Math.max(photo.width, photo.height));
-        const s = Math.max(W / photo.width, H / photo.height);
-        const ox = (W - photo.width * s) / 2;
-        const oy = (H - photo.height * s) / 2;
+      // Show the found page on the frozen photo (working-image pixels -> screen, "cover" fit).
+      if (page.corners) {
+        const size = await getImageSizeFromUri(page.uri);
+        const s = Math.max(W / size.width, H / size.height);
+        const ox = (W - size.width * s) / 2;
+        const oy = (H - size.height * s) / 2;
         const c = page.corners;
         const pts = [c.topLeft, c.topRight, c.bottomRight, c.bottomLeft].map((p) => ({
-          x: (p.x / toWorking) * s + ox,
-          y: (p.y / toWorking) * s + oy,
+          x: p.x * s + ox,
+          y: p.y * s + oy,
         }));
         setShot((cur) => (cur ? { ...cur, points: pts, phase: 'found' } : cur));
         outline.set(withTiming(1, { duration: 260, easing: EASE_OUT }));
@@ -514,6 +480,59 @@ export default function ScanScreen() {
       setCapturing(false);
     }
   };
+  captureRef.current = capture;
+
+  /**
+   * Each live detection: move the outline, and in Auto, capture once the page has held
+   * still for a moment (a white line runs around the outline meanwhile). After an auto
+   * shot, the next one waits for a different page (or the page leaving the view).
+   */
+  const onLiveQuad = useCallback(
+    (quad: LiveQuad | null) => {
+      if (!quad) {
+        // One missed frame is normal (motion blur); only a run of misses means the page left.
+        misses.current++;
+        if (misses.current < 4) return;
+        lastLive.current = null;
+        setLivePoints(null);
+        prevPoints.current = null;
+        lostSinceShot.current = true;
+        autoProgress.set(withTiming(0, { duration: 160 }));
+        return;
+      }
+      misses.current = 0;
+      lastLive.current = quad;
+      const s = Math.max(W / quad.frameW, H / quad.frameH);
+      const ox = (W - quad.frameW * s) / 2;
+      const oy = (H - quad.frameH * s) / 2;
+      const pts = quad.points.map((p) => ({ x: p.x * quad.frameW * s + ox, y: p.y * quad.frameH * s + oy }));
+      setLivePoints(pts);
+      if (mode !== 'auto') return;
+
+      const now = Date.now();
+      const moved = (a: { x: number; y: number }[] | null, b: { x: number; y: number }[]) =>
+        a ? Math.max(...b.map((p, i) => Math.hypot(p.x - a[i].x, p.y - a[i].y))) : Infinity;
+      if (moved(prevPoints.current, pts) > W * 0.025 || quad.score < 0.45) stableSince.current = now;
+      prevPoints.current = pts;
+      const samePage = !lostSinceShot.current && moved(lastAutoShot.current, pts) < W * 0.12;
+      if (samePage) {
+        autoProgress.set(0);
+        return;
+      }
+      const held = (now - stableSince.current) / AUTO_HOLD_MS;
+      autoProgress.set(withTiming(Math.min(1, held), { duration: 120 }));
+      if (held >= 1 && !autoBusy.current) {
+        autoBusy.current = true;
+        lastAutoShot.current = pts;
+        lostSinceShot.current = false;
+        stableSince.current = now;
+        void captureRef.current().finally(() => {
+          autoBusy.current = false;
+        });
+      }
+    },
+    [H, W, autoProgress, mode],
+  );
 
   // Selected mode stays centred in the strip.
   const stripRef = useRef<ScrollView>(null);
@@ -526,6 +545,10 @@ export default function ScanScreen() {
   const selectMode = (next: ScanMode) => {
     if (next === mode) return;
     const apply = () => {
+      setLivePoints(null);
+      lastLive.current = null;
+      lastAutoShot.current = null;
+      autoProgress.set(0);
       setFacing(next === 'idphoto' ? 'front' : 'back');
       setIdFront(null);
       setQrResult(null);
@@ -550,8 +573,8 @@ export default function ScanScreen() {
   };
 
   const subs = group.subs;
-  const groups = GROUPS.filter((g) => g.key !== 'auto' || nativeScanner);
-  const hint = mode === 'id' ? (idFront ? 'Now the back of the card' : 'Front of the card in the frame') : MODE_HINT[mode];
+  const groups = GROUPS;
+  const hint = mode === 'id' ? (idFront ? 'Now the back of the card' : 'Point at the front of the card') : MODE_HINT[mode];
   const canUseCamera = !!permission?.granted;
   const batchCount = batchMode ? pageCount : 0;
   const flashInfo = FLASH[flash];
@@ -563,31 +586,47 @@ export default function ScanScreen() {
       {/* Live preview */}
       {canUseCamera && cameraOn ? (
         <Animated.View style={[StyleSheet.absoluteFill, previewStyle]}>
-          <CameraView
-            ref={cameraRef}
-            style={StyleSheet.absoluteFill}
-            facing={facing}
-            flash={flash === 'torch' ? 'off' : flash}
-            enableTorch={flash === 'torch' && facing === 'back'}
-            onCameraReady={() => setCameraReady(true)}
-            barcodeScannerSettings={BARCODE_SETTINGS}
-            onBarcodeScanned={mode === 'qr' && !qrResult ? onBarcode : undefined}
-          />
+          {mode === 'qr' ? (
+            // QR and barcodes: expo-camera's code reader.
+            <CameraView
+              ref={cameraRef}
+              style={StyleSheet.absoluteFill}
+              facing="back"
+              enableTorch={flash === 'torch'}
+              onCameraReady={() => setCameraReady(true)}
+              barcodeScannerSettings={BARCODE_SETTINGS}
+              onBarcodeScanned={!qrResult ? onBarcode : undefined}
+            />
+          ) : (
+            <DocCamera
+              ref={docCamRef}
+              active={cameraOn}
+              facing={facing}
+              flash={flash}
+              detect={mode !== 'idphoto' && !shot && !showIntro && !capturing}
+              onQuad={onLiveQuad}
+              onReady={() => setCameraReady(true)}
+            />
+          )}
         </Animated.View>
       ) : null}
 
+      {/* Live page outline: found by the camera itself, no fixed frame. */}
+      {canUseCamera && cameraOn && mode !== 'qr' && mode !== 'idphoto' && !shot && !showIntro ? (
+        <LiveQuadOverlay points={livePoints} progress={autoProgress} width={W} height={H} />
+      ) : null}
+
       {/* Guide: mask + frame + what goes where, per mode */}
-      {canUseCamera && !shot && !showIntro ? (
+      {canUseCamera && !shot && !showIntro && masked ? (
         <Appear key={mode} from="fade" duration={240} style={StyleSheet.absoluteFill} pointerEvents="none">
-          {masked ? <FrameMask W={W} H={H} frame={frame} radius={mode === 'receipt' ? 14 : mode === 'idphoto' ? 8 : 20} /> : null}
+          <FrameMask W={W} H={H} frame={frame} radius={mode === 'idphoto' ? 8 : 20} />
           {mode === 'qr' ? (
             <Animated.View style={[{ position: 'absolute' }, qrBoxStyle]}>
               <Corners size={30} thick={4} animatedStyle={qrCornerStyle} />
             </Animated.View>
           ) : (
             <View style={{ position: 'absolute', left: frame.x, top: frame.y, width: frame.w, height: frame.h }}>
-              {mode === 'idphoto' ? null : <Corners size={masked ? 26 : 34} thick={masked ? 3 : 4} />}
-              <GuideArt mode={mode} w={frame.w} h={frame.h} side={idFront ? 'back' : 'front'} />
+              <PersonOutline w={frame.w} h={frame.h} />
             </View>
           )}
         </Appear>
@@ -825,14 +864,14 @@ export default function ScanScreen() {
           ) : (
             <PressScale
               onPress={() => void capture()}
-              disabled={!canUseCamera && mode !== 'auto'}
+              disabled={!canUseCamera}
               accessibilityRole="button"
-              accessibilityLabel={mode === 'auto' ? 'Start auto scan' : mode === 'id' && idFront ? 'Take the back side' : 'Take photo'}
+              accessibilityLabel={mode === 'auto' ? 'Take photo now (Auto also captures by itself)' : mode === 'id' && idFront ? 'Take the back side' : 'Take photo'}
               scale={0.9}
-              style={[styles.shutterRing, !canUseCamera && mode !== 'auto' && { opacity: 0.4 }]}
+              style={[styles.shutterRing, !canUseCamera && { opacity: 0.4 }]}
             >
               <View style={styles.shutterInner}>
-                {capturing || scanning ? (
+                {capturing ? (
                   <ActivityIndicator color="#1F84CB" />
                 ) : mode === 'auto' ? (
                   <Icon name="auto-awesome" size={26} dim={false} className="text-primary" />
@@ -910,7 +949,7 @@ type Group = { key: string; label: string; subs: { mode: ScanMode; label: string
 
 /** Main modes along the bottom; sub-options appear above the shutter. */
 const GROUPS: Group[] = [
-  /** Phone's smart scanner: finds and captures pages by itself (only where available). */
+  /** Finds the page live and captures it by itself once it holds still. */
   { key: 'auto', label: 'Auto', subs: [{ mode: 'auto', label: 'Auto', icon: 'auto-awesome' }] },
   {
     key: 'docs',
@@ -946,8 +985,11 @@ const GROUPS: Group[] = [
 
 const GROUP_OF = Object.fromEntries(GROUPS.flatMap((g) => g.subs.map((s) => [s.mode, g]))) as Record<ScanMode, Group>;
 
-/** Modes with a shaped frame and a darkened surround (CamScanner-style document hint). */
-const MASKED: ScanMode[] = ['id', 'passport', 'card', 'receipt', 'book', 'qr', 'idphoto'];
+/** Modes that still show a frame: the QR target and the ID photo's head-and-shoulders area. */
+const MASKED: ScanMode[] = ['qr', 'idphoto'];
+
+/** Auto captures once the page has held still this long. */
+const AUTO_HOLD_MS = 900;
 
 /** Guide frame height / width per mode. */
 const FRAME_RATIO: Record<ScanMode, number> = {
@@ -968,17 +1010,17 @@ const FRAME_RATIO: Record<ScanMode, number> = {
 
 /** Short instruction at the top of the camera for each mode. */
 const MODE_HINT: Record<ScanMode, string> = {
-  auto: 'Auto finds and captures pages for you',
-  single: 'Fit the page inside the frame',
+  auto: 'Hold steady: pages are captured by themselves',
+  single: 'Point at the page and tap to capture',
   batch: 'Take each page, then tap Done',
-  id: 'Front of the card in the frame',
-  passport: 'Photo page inside the frame',
-  card: 'Fit the business card in the frame',
+  id: 'Point at the front of the card',
+  passport: 'Point at the photo page',
+  card: 'Point at the business card',
   qr: 'Point at a QR code, barcode or serial number',
-  receipt: 'Fit the whole receipt in the frame',
-  book: 'Line the spine up with the centre',
-  whiteboard: 'Fit the whole board in the frame',
-  slides: 'Fit the screen in the frame',
+  receipt: 'Point at the whole receipt',
+  book: 'Both pages in view, spine in the middle',
+  whiteboard: 'Point at the whole board',
+  slides: 'Point at the screen',
   timestamp: 'Date and time go on each page',
   idphoto: 'Head inside the outline, shoulders in view',
 };
@@ -1063,110 +1105,40 @@ function Corners({ size, thick, animatedStyle }: { size: number; thick: number; 
   );
 }
 
-/** Faint drawing inside the frame showing what goes where (card layout, spine, MRZ lines…). */
-function GuideArt({ mode, w, h, side }: { mode: ScanMode; w: number; h: number; side: 'front' | 'back' }) {
-  const line = 'rgba(255,255,255,0.32)';
-  const soft = 'rgba(255,255,255,0.18)';
-  if (mode === 'idphoto') {
-    // Head and shoulders, head about two thirds of the photo height (passport rules).
-    const P = (x: number, y: number) => `${x * w} ${y * h}`;
-    const d = [
-      `M${P(0.03, 1)}`,
-      `C${P(0.06, 0.88)} ${P(0.2, 0.83)} ${P(0.37, 0.79)}`,
-      `C${P(0.4, 0.78)} ${P(0.41, 0.75)} ${P(0.41, 0.7)}`,
-      `C${P(0.33, 0.66)} ${P(0.27, 0.58)} ${P(0.26, 0.48)}`,
-      `C${P(0.22, 0.47)} ${P(0.21, 0.4)} ${P(0.25, 0.38)}`,
-      `C${P(0.24, 0.18)} ${P(0.34, 0.08)} ${P(0.5, 0.08)}`,
-      `C${P(0.66, 0.08)} ${P(0.76, 0.18)} ${P(0.75, 0.38)}`,
-      `C${P(0.79, 0.4)} ${P(0.78, 0.47)} ${P(0.74, 0.48)}`,
-      `C${P(0.73, 0.58)} ${P(0.67, 0.66)} ${P(0.59, 0.7)}`,
-      `C${P(0.59, 0.75)} ${P(0.6, 0.78)} ${P(0.63, 0.79)}`,
-      `C${P(0.8, 0.83)} ${P(0.94, 0.88)} ${P(0.97, 1)}`,
-    ].join(' ');
-    return (
-      <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
-        <Path d={d} fill="none" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-      </Svg>
-    );
-  }
-  if (mode === 'id' || mode === 'passport') {
-    const pw = h * 0.42;
-    return (
-      <View style={StyleSheet.absoluteFill}>
-        <View style={{ position: 'absolute', left: 14, top: 12 }}>
-          <View className="flex-row items-center gap-1.5 rounded-full px-2.5 py-1" style={{ backgroundColor: 'rgba(31,132,203,0.85)' }}>
-            <Text className="font-inter-bold text-[11px] text-[#ffffff]">
-              {mode === 'passport' ? 'Photo page' : side === 'front' ? '1  Front side' : '2  Back side'}
-            </Text>
-          </View>
-        </View>
-        {mode === 'id' && side === 'back' ? (
-          <View style={{ position: 'absolute', left: w * 0.1, right: w * 0.1, top: h * 0.42, gap: 10 }}>
-            {[1, 0.8, 0.9].map((k, i) => (
-              <View key={i} style={{ height: 6, width: `${k * 100}%`, borderRadius: 3, backgroundColor: soft }} />
-            ))}
-          </View>
-        ) : (
-          <>
-            <View style={{ position: 'absolute', left: w * 0.07, top: h * 0.3, width: pw * 0.78, height: pw, borderRadius: 8, borderWidth: 1.5, borderStyle: 'dashed', borderColor: line, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name="person" size={pw * 0.45} dim={false} color="rgba(255,255,255,0.28)" />
-            </View>
-            <View style={{ position: 'absolute', left: w * 0.07 + pw * 0.78 + 16, right: w * 0.07, top: h * 0.34, gap: 10 }}>
-              {[0.9, 0.7, 0.8, 0.5].map((k, i) => (
-                <View key={i} style={{ height: 6, width: `${k * 100}%`, borderRadius: 3, backgroundColor: soft }} />
-              ))}
-            </View>
-          </>
-        )}
-        {mode === 'passport' ? (
-          <View style={{ position: 'absolute', left: w * 0.07, right: w * 0.07, bottom: h * 0.08, gap: 6 }}>
-            {[0, 1].map((i) => (
-              <Text key={i} numberOfLines={1} style={{ color: 'rgba(255,255,255,0.3)', fontSize: 11, letterSpacing: 2, fontFamily: 'monospace' }}>
-                {'P<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'}
-              </Text>
-            ))}
-          </View>
-        ) : null}
-      </View>
-    );
-  }
-  if (mode === 'book') {
-    return (
-      <View style={StyleSheet.absoluteFill}>
-        <View style={{ position: 'absolute', left: w / 2 - 1, top: 14, bottom: 14, borderLeftWidth: 2, borderStyle: 'dashed', borderColor: line }} />
-        <Text className="font-inter-semibold text-[11px]" style={{ position: 'absolute', left: w / 2 + 8, top: 14, color: 'rgba(255,255,255,0.6)' }}>
-          Spine
-        </Text>
-      </View>
-    );
-  }
-  if (mode === 'card') {
-    return (
-      <View style={[StyleSheet.absoluteFill, { padding: 18, justifyContent: 'center' }]}>
-        <View style={{ height: 8, width: '45%', borderRadius: 4, backgroundColor: line }} />
-        <View style={{ marginTop: 10, height: 6, width: '30%', borderRadius: 3, backgroundColor: soft }} />
-        <View style={{ marginTop: 22, gap: 8 }}>
-          {[0.55, 0.62, 0.4].map((k, i) => (
-            <View key={i} style={{ height: 5, width: `${k * 100}%`, borderRadius: 3, backgroundColor: soft }} />
-          ))}
-        </View>
-      </View>
-    );
-  }
-  if (mode === 'receipt') {
-    return (
-      <View style={[StyleSheet.absoluteFill, { paddingHorizontal: w * 0.16, paddingTop: h * 0.08, gap: 9 }]}>
-        <View style={{ alignSelf: 'center', height: 7, width: '50%', borderRadius: 4, backgroundColor: line }} />
-        {Array.from({ length: 9 }).map((_, i) => (
-          <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <View style={{ height: 5, width: `${50 + ((i * 13) % 25)}%`, borderRadius: 3, backgroundColor: soft }} />
-            <View style={{ height: 5, width: '16%', borderRadius: 3, backgroundColor: soft }} />
-          </View>
-        ))}
-      </View>
-    );
-  }
-  return null;
+/**
+ * Head-and-shoulders outline for ID photos. Drawn at fixed proportions and scaled evenly
+ * (never stretched), standing on the bottom of the frame, so the head stays a natural
+ * shape whatever photo size (aspect) is chosen. Head height is ~70% of the frame height,
+ * as passport rules ask, or less when the frame is narrow.
+ */
+function PersonOutline({ w, h }: { w: number; h: number }) {
+  // Design box: 35 x 45 (the passport photo the outline was drawn for).
+  const BW = 35;
+  const BH = 45;
+  const k = Math.min(w / BW, h / BH);
+  const dw = BW * k;
+  const dh = BH * k;
+  const ox = (w - dw) / 2;
+  const oy = h - dh;
+  const P = (x: number, y: number) => `${ox + x * dw} ${oy + y * dh}`;
+  const d = [
+    `M${P(0.03, 1)}`,
+    `C${P(0.06, 0.88)} ${P(0.2, 0.83)} ${P(0.37, 0.79)}`,
+    `C${P(0.4, 0.78)} ${P(0.41, 0.75)} ${P(0.41, 0.7)}`,
+    `C${P(0.33, 0.66)} ${P(0.27, 0.58)} ${P(0.26, 0.48)}`,
+    `C${P(0.22, 0.47)} ${P(0.21, 0.4)} ${P(0.25, 0.38)}`,
+    `C${P(0.24, 0.18)} ${P(0.34, 0.08)} ${P(0.5, 0.08)}`,
+    `C${P(0.66, 0.08)} ${P(0.76, 0.18)} ${P(0.75, 0.38)}`,
+    `C${P(0.79, 0.4)} ${P(0.78, 0.47)} ${P(0.74, 0.48)}`,
+    `C${P(0.73, 0.58)} ${P(0.67, 0.66)} ${P(0.59, 0.7)}`,
+    `C${P(0.59, 0.75)} ${P(0.6, 0.78)} ${P(0.63, 0.79)}`,
+    `C${P(0.8, 0.83)} ${P(0.94, 0.88)} ${P(0.97, 1)}`,
+  ].join(' ');
+  return (
+    <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
+      <Path d={d} fill="none" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
 }
 
 const styles = StyleSheet.create({

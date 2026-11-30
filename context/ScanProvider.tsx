@@ -26,7 +26,8 @@ type ScanContextValue = ScanSession & {
   setTitle: (title: string) => void;
   setFolderId: (folderId: string | null) => void;
   setDocumentId: (id: string | null) => void;
-  addPage: (uri: string, corners?: DocumentCorners | null) => void;
+  /** `source`: for a page that is already cropped, the photo and corners it came from (Crop reopens on it). */
+  addPage: (uri: string, corners?: DocumentCorners | null, source?: PageSource | null) => void;
   /**
    * Replaces a page image. Pass corners to keep a detected frame (e.g. after rotating), and
    * source when the new image was cropped from a photo (null clears it).
@@ -104,12 +105,13 @@ export function ScanProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const addPage = useCallback((uri: string, corners?: DocumentCorners | null) => {
+  const addPage = useCallback((uri: string, corners?: DocumentCorners | null, source?: PageSource | null) => {
     setSession((prev) => ({
       ...prev,
       draftId: prev.draftId ?? newDraftId(),
       pages: [...prev.pages, uri],
       pageCorners: corners ? { ...prev.pageCorners, [uri]: corners } : prev.pageCorners,
+      pageSources: source ? { ...prev.pageSources, [uri]: source } : prev.pageSources,
       activeIndex: prev.pages.length,
     }));
   }, []);
