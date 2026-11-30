@@ -76,6 +76,7 @@ export default function RootLayout() {
         {/* Opened from the tab bar's reveal circle (same dark colour), so a fade hands off seamlessly. */}
         <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#05090D' } }} />
         <Stack.Screen name="crop" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="fingers" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="enhance" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="export" options={{ presentation: 'modal' }} />
         <Stack.Screen name="ocr" />

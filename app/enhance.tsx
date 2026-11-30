@@ -382,6 +382,7 @@ export default function EnhanceScreen() {
         <ToolButton icon="rotate-left" label="Left" onPress={() => void rotate(-90)} disabled={!!busy} />
         <ToolButton icon="rotate-right" label="Right" onPress={() => void rotate(90)} disabled={!!busy} />
         <ToolButton icon="crop" label="Crop" onPress={() => router.push({ pathname: '/crop', params: { from: 'enhance' } })} disabled={!!busy} />
+        <ToolButton icon="pan-tool-alt" label="Fingers" onPress={() => router.push('/fingers')} disabled={!!busy || loading} />
         <ToolButton
           icon="add-photo-alternate"
           label="Add page"
