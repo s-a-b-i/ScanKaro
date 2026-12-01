@@ -4,18 +4,28 @@
  * (utils/pageDetector.ts) and reports its corners (normalized to the upright frame).
  * `capture()` takes a full-resolution photo with the chosen flash setting.
  *
+ * Live detection needs Frame Processors, which need react-native-worklets 0.6 or newer
+ * (`scheduleOnRuntime`, and passing camera objects to the frame thread). Expo SDK 54 ships
+ * 0.5.x: there the frame output's add-on calls a function that does not exist and the screen
+ * crashed. So the camera checks once and, without support, finds the page from small
+ * snapshots of the preview a few times a second instead (SnapshotDocCamera): same outline,
+ * same Auto capture, no Frame Processor needed.
+ *
  * QR scanning keeps using expo-camera (its barcode reader); this camera is for pages,
  * cards, books, boards and ID photos.
  */
-import { forwardRef, useCallback, useImperativeHandle, useRef } from 'react';
+import { forwardRef, Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import {
   Camera,
   CommonResolutions,
+  type CameraOutput,
+  type CameraRef,
   type Frame,
   useFrameOutput,
   usePhotoOutput,
 } from 'react-native-vision-camera';
+import * as Worklets from 'react-native-worklets';
 import { scheduleOnRN } from 'react-native-worklets';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
@@ -41,14 +51,63 @@ type Props = {
   onReady?: () => void;
 };
 
+/**
+ * Whether this build can run Frame Processors (live page detection). Checked once: the
+ * worklets version never changes while the app runs, so choosing the camera variant from it
+ * keeps the hook order stable.
+ */
+export const LIVE_DETECTION_SUPPORTED = typeof (Worklets as Record<string, unknown>).scheduleOnRuntime === 'function';
+
 /** Long side of the image the detector works on: small enough for ~10 detections a second. */
 const DETECT_SIDE = 200;
 
-export const DocCamera = forwardRef<DocCameraHandle, Props>(function DocCamera(
+/** Photo output shared by both variants, plus the `capture()` handle. */
+function usePhotoCapture(ref: Ref<DocCameraHandle>, flash: FlashSetting) {
+  const photoOutput = usePhotoOutput({ targetResolution: CommonResolutions.UHD_4_3, quality: 0.92, qualityPrioritization: 'balanced' });
+  useImperativeHandle(
+    ref,
+    () => ({
+      async capture() {
+        const file = await photoOutput.capturePhotoToFile(
+          { flashMode: flash === 'torch' ? 'off' : flash, enableShutterSound: true },
+          {},
+        );
+        const path = file.filePath.startsWith('file://') ? file.filePath : `file://${file.filePath}`;
+        // Write the photo upright (the camera may only tag its rotation), so every later
+        // step (page finding, crop, ID photo) sees the same pixels and size.
+        const image = await ImageManipulator.manipulate(path).renderAsync();
+        const saved = await image.saveAsync({ compress: 0.95, format: SaveFormat.JPEG });
+        image.release?.();
+        return { uri: saved.uri, width: saved.width, height: saved.height };
+      },
+    }),
+    [flash, photoOutput],
+  );
+  return photoOutput;
+}
+
+function CameraView({ active, facing, flash, outputs, onReady }: Pick<Props, 'active' | 'facing' | 'flash' | 'onReady'> & { outputs: CameraOutput[] }) {
+  return (
+    <Camera
+      style={StyleSheet.absoluteFill}
+      isActive={active}
+      device={facing}
+      outputs={outputs}
+      torchMode={flash === 'torch' && facing === 'back' ? 'on' : 'off'}
+      enableNativeTapToFocusGesture
+      enableNativeZoomGesture
+      resizeMode="cover"
+      onPreviewStarted={onReady}
+    />
+  );
+}
+
+/** Photos plus live page detection on every frame. */
+const LiveDocCamera = forwardRef<DocCameraHandle, Props>(function LiveDocCamera(
   { active, facing, flash, detect, onQuad, onReady },
   ref,
 ) {
-  const photoOutput = usePhotoOutput({ targetResolution: CommonResolutions.UHD_4_3, quality: 0.92, qualityPrioritization: 'balanced' });
+  const photoOutput = usePhotoCapture(ref, flash);
 
   const onQuadRef = useRef(onQuad);
   onQuadRef.current = onQuad;
@@ -86,37 +145,95 @@ export const DocCamera = forwardRef<DocCameraHandle, Props>(function DocCamera(
     onFrameDropped: () => {},
   });
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      async capture() {
-        const file = await photoOutput.capturePhotoToFile(
-          { flashMode: flash === 'torch' ? 'off' : flash, enableShutterSound: true },
-          {},
-        );
-        const path = file.filePath.startsWith('file://') ? file.filePath : `file://${file.filePath}`;
-        // Write the photo upright (the camera may only tag its rotation), so every later
-        // step (page finding, crop, ID photo) sees the same pixels and size.
-        const ref = await ImageManipulator.manipulate(path).renderAsync();
-        const saved = await ref.saveAsync({ compress: 0.95, format: SaveFormat.JPEG });
-        ref.release?.();
-        return { uri: saved.uri, width: saved.width, height: saved.height };
-      },
-    }),
-    [flash, photoOutput],
-  );
+  return <CameraView active={active} facing={facing} flash={flash} outputs={[photoOutput, frameOutput]} onReady={onReady} />;
+});
+
+/** Turns RGBA / BGRA / ARGB… pixels into one grey byte per pixel for the detector. */
+function toGray(buf: ArrayBuffer, w: number, h: number, format: string) {
+  const px = new Uint8Array(buf);
+  const step = format === 'RGB' || format === 'BGR' ? 3 : 4;
+  // Byte offsets of R, G, B within one pixel.
+  const [r, g, b] =
+    format === 'BGRA' || format === 'BGRX' || format === 'BGR'
+      ? [2, 1, 0]
+      : format === 'ARGB' || format === 'XRGB'
+        ? [1, 2, 3]
+        : format === 'ABGR' || format === 'XBGR'
+          ? [3, 2, 1]
+          : [0, 1, 2];
+  const gray = new Uint8Array(w * h);
+  for (let i = 0, j = 0; i < gray.length; i++, j += step) {
+    gray[i] = (px[j + r] * 77 + px[j + g] * 150 + px[j + b] * 29) >> 8;
+  }
+  return gray;
+}
+
+/** Pause between live detections (ms): about 4 a second, light on the battery. */
+const SNAPSHOT_GAP = 150;
+
+/**
+ * No Frame Processor support in this build (worklets too old): the page is still found live,
+ * from small snapshots of the preview a few times a second (the preview is exactly what is on
+ * screen, so the outline lands where the page is). Same detector as the crop screen.
+ */
+const SnapshotDocCamera = forwardRef<DocCameraHandle, Props>(function SnapshotDocCamera(
+  { active, facing, flash, detect, onQuad, onReady },
+  ref,
+) {
+  const photoOutput = usePhotoCapture(ref, flash);
+  const camRef = useRef<CameraRef>(null);
+  const onQuadRef = useRef(onQuad);
+  onQuadRef.current = onQuad;
+  const [started, setStarted] = useState(false);
+
+  useEffect(() => {
+    if (!active || !detect || !started) return;
+    let stopped = false;
+    const run = async () => {
+      while (!stopped) {
+        try {
+          const cam = camRef.current;
+          if (!cam) throw new Error('not ready');
+          const shot = await cam.takeSnapshot();
+          const scale = DETECT_SIDE / Math.max(shot.width, shot.height);
+          const w = Math.max(32, Math.round(shot.width * scale));
+          const h = Math.max(32, Math.round(shot.height * scale));
+          const small = await shot.resizeAsync(w, h);
+          const raw = await small.toRawPixelDataAsync();
+          if (stopped) break;
+          const gray = toGray(raw.buffer, raw.width, raw.height, raw.pixelFormat);
+          const found = detectPageQuad(gray, raw.width, raw.height);
+          onQuadRef.current?.(found ? { points: found.points, score: found.score, frameW: raw.width, frameH: raw.height } : null);
+          await new Promise((r) => setTimeout(r, SNAPSHOT_GAP));
+        } catch {
+          // Preview not ready yet (or busy taking a photo): try again shortly.
+          await new Promise((r) => setTimeout(r, 400));
+        }
+      }
+    };
+    void run();
+    return () => {
+      stopped = true;
+    };
+  }, [active, detect, started]);
 
   return (
     <Camera
+      ref={camRef}
       style={StyleSheet.absoluteFill}
       isActive={active}
       device={facing}
-      outputs={[photoOutput, frameOutput]}
+      outputs={[photoOutput]}
       torchMode={flash === 'torch' && facing === 'back' ? 'on' : 'off'}
       enableNativeTapToFocusGesture
       enableNativeZoomGesture
       resizeMode="cover"
-      onPreviewStarted={onReady}
+      onPreviewStarted={() => {
+        setStarted(true);
+        onReady?.();
+      }}
     />
   );
 });
+
+export const DocCamera = LIVE_DETECTION_SUPPORTED ? LiveDocCamera : SnapshotDocCamera;

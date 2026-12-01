@@ -3,10 +3,11 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AmbientWash } from '../../components/AmbientWash';
+import { FrostBackdrop } from '../../components/FrostBackdrop';
+import { GlassBackground } from '../../components/Glass';
 import { Icon } from '../../components/Icon';
 import { useToast } from '../../components/Toast';
-import { SettingDivider, SettingRow, TILE_COLORS } from '../../components/settings/SettingRow';
+import { SettingDivider, SettingIcon, SettingRow } from '../../components/settings/SettingRow';
 import { SectionHeader, SettingsGroup } from '../../components/settings/SettingsUI';
 import { Card, EmptyState, LargeHeader, useTabBarInset } from '../../components/ui';
 import { appConfig } from '../../constants/config';
@@ -171,7 +172,7 @@ export default function SettingsScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <AmbientWash />
+      <FrostBackdrop />
       <ScrollView
         contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: bottomInset }}
         showsVerticalScrollIndicator={false}
@@ -183,12 +184,11 @@ export default function SettingsScreen() {
           <SettingsGroup>
             <View className="px-4 py-3.5">
               <View className="mb-3 flex-row items-center gap-3">
-                <View className="h-8 w-8 items-center justify-center rounded-lg" style={{ backgroundColor: TILE_COLORS.indigo }}>
-                  <Icon name="dark-mode" size={18} className="text-white" />
-                </View>
-                <Text className="font-inter-medium text-[16px] text-on-surface">Appearance</Text>
+                <SettingIcon icon="contrast" color="indigo" />
+                <Text className="font-inter-semibold text-[15.5px] text-on-surface">Appearance</Text>
               </View>
-              <View className="flex-row rounded-full bg-surface-container p-1" accessibilityRole="radiogroup">
+              <View className="flex-row overflow-hidden rounded-full p-1" accessibilityRole="radiogroup">
+                <GlassBackground radius={24} noBlur />
                 {(
                   [
                     ['system', 'Automatic'],
@@ -203,10 +203,10 @@ export default function SettingsScreen() {
                       onPress={() => updateSettings({ appearance: value })}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: active }}
-                      className={`h-11 flex-1 items-center justify-center rounded-full ${active ? 'bg-surface-container-lowest' : ''}`}
+                      className={`h-11 flex-1 items-center justify-center rounded-full ${active ? 'bg-primary' : ''}`}
                     >
                       <Text
-                        className={`text-[15px] ${active ? 'font-inter-semibold text-on-surface' : 'font-inter text-on-surface-variant'}`}
+                        className={`text-[15px] ${active ? 'font-inter-semibold text-on-primary' : 'font-inter-medium text-on-surface-variant'}`}
                       >
                         {label}
                       </Text>
@@ -254,7 +254,7 @@ export default function SettingsScreen() {
               <>
                 <SettingDivider />
                 <SettingRow
-                  icon="password"
+                  icon="pin"
                   color="gray"
                   label="Change PIN"
                   onPress={() => setPinFlow('change-verify')}
@@ -268,7 +268,7 @@ export default function SettingsScreen() {
           <SectionHeader title="Backup" />
           <SettingsGroup>
             <SettingRow
-              icon="backup"
+              icon="cloud-upload"
               color="blue"
               label="Back up library"
               subtitle="Save all documents as one .zip (Drive, Files…)"
@@ -276,7 +276,7 @@ export default function SettingsScreen() {
             />
             <SettingDivider />
             <SettingRow
-              icon="settings-backup-restore"
+              icon="cloud-download"
               color="indigo"
               label="Restore from backup"
               subtitle="Check a ScanKaro .zip and pick what to restore"

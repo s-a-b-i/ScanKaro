@@ -491,10 +491,10 @@ export default function AnnotateScreen() {
 
       {/* Tools */}
       <View
-        className="flex-row items-center justify-between overflow-hidden rounded-t-[28px] px-3 pt-2"
-        style={{ paddingBottom: Math.max(insets.bottom, 10) + 4 }}
+        className="mx-3 flex-row items-center justify-between overflow-hidden rounded-[36px] px-3 py-2"
+        style={{ marginBottom: Math.max(insets.bottom, 10) + 4 }}
       >
-        <GlassBackground radius={28} variant="media" topOnly />
+        <GlassBackground radius={36} variant="media" />
         <ToolButton icon="edit" label="Pen" active={mode === 'pen'} onPress={() => { setMode('pen'); setSelected(null); }} />
         <ToolButton icon="border-color" label="Highlight" active={mode === 'highlight'} onPress={() => { setMode('highlight'); setSelected(null); }} />
         <ToolButton icon="category" label="Shapes" active={mode === 'shape'} onPress={() => { setMode('shape'); setSelected(null); }} />

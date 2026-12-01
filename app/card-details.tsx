@@ -306,8 +306,8 @@ export default function CardDetailsScreen() {
         </View>
       </ScrollView>
 
-      <View className="absolute bottom-0 left-0 right-0 overflow-hidden rounded-t-[28px] px-5 pt-4" style={{ paddingBottom: insets.bottom + 14 }}>
-        <GlassBackground radius={28} topOnly />
+      <View className="absolute left-3 right-3 overflow-hidden rounded-[38px] px-3 py-3" style={{ bottom: insets.bottom + 12 }}>
+        <GlassBackground radius={38} />
         <View className="flex-row gap-3">
           <Pressable
             onPress={share}

@@ -163,9 +163,9 @@ export default function BusinessCardScreen() {
         )}
       </ScrollView>
 
-      <View className="gap-3 overflow-hidden rounded-t-[28px] px-5 pt-4" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
+      <View className="mx-3 gap-3 overflow-hidden rounded-[38px] px-3 py-3" style={{ marginBottom: Math.max(insets.bottom, 12) + 4 }}>
 
-        <GlassBackground radius={28} topOnly />
+        <GlassBackground radius={38} />
         <Pressable
           onPress={() => void saveContact()}
           disabled={reading}

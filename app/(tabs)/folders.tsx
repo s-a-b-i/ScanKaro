@@ -10,7 +10,8 @@ import { Icon } from '../../components/Icon';
 import { GlassBackground } from '../../components/Glass';
 import { KeyboardAvoid } from '../../components/KeyboardAvoid';
 import { SearchField } from '../../components/SearchField';
-import { Card, CircleButton, EmptyState, LargeHeader, SectionTitle, useTabBarInset } from '../../components/ui';
+import { EmptyState, LargeHeader, SectionTitle, shadows, useTabBarInset } from '../../components/ui';
+import { FolderGrid } from '../../components/FolderGrid';
 import { useTheme } from '../../constants/theme';
 import { useApp } from '../../context/AppProvider';
 import { useDeleteWithUndo } from '../../hooks/useDeleteWithUndo';
@@ -22,6 +23,8 @@ import { daysUntil } from '../../utils/reminders';
 type Filter = { kind: 'all' } | { kind: 'favorites' } | { kind: 'expiring' } | { kind: 'tag'; tag: string };
 
 const EXPIRING_DAYS = 60;
+/** Folders shown on Files: two rows of three. */
+const FOLDERS_ON_FILES = 6;
 
 export default function FoldersScreen() {
   const router = useRouter();
@@ -175,49 +178,50 @@ export default function FoldersScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <LargeHeader
-          title="Files"
-          subtitle={`${folders.length} folder${folders.length === 1 ? '' : 's'} · ${documents.length} document${documents.length === 1 ? '' : 's'}`}
-          right={<CircleButton icon="create-new-folder" label="New folder" onPress={() => setShowCreateFolder(true)} />}
-        />
+        <LargeHeader title="Files" />
 
-        <View className="mb-6 px-margin-mobile">
+        <View className="px-margin-mobile">
           <SearchField value={query} onChangeText={setQuery} placeholder="Search folders or docs" />
+          {/* How much is in the library, right under the search. */}
+          <Text className="mb-5 ml-1 mt-2.5 font-inter-medium text-[13.5px] text-on-surface-variant">
+            {folders.length} folder{folders.length === 1 ? '' : 's'} · {documents.length} document{documents.length === 1 ? '' : 's'}
+          </Text>
         </View>
 
         {!isSearching && !selecting ? (
-          <View className="mb-8">
-            <SectionTitle title="Collections" />
-            <View className="flex-row flex-wrap justify-between gap-y-3 px-margin-mobile">
-              {folders.map((folder) => (
-                <Card key={folder.id} onPress={() => router.push(`/folder/${folder.id}`)} className="w-[48.5%] p-4">
-                  <View className="mb-4 flex-row items-start justify-between">
-                    <View className={`h-12 w-12 items-center justify-center rounded-2xl ${folder.color}`}>
-                      <Icon name={folder.folderIcon ?? 'folder'} size={26} className={folder.iconColor} />
-                    </View>
-                    <View className="min-w-7 items-center rounded-full bg-surface-container px-2 py-0.5">
-                      <Text className="font-inter-semibold text-label-md text-on-surface-variant">{folder.count}</Text>
-                    </View>
-                  </View>
-                  <Text className="font-inter-semibold text-body-lg text-on-surface" numberOfLines={1}>
-                    {folder.title}
-                  </Text>
-                  <Text className="font-inter text-label-md text-on-surface-variant" numberOfLines={1}>
-                    {folder.subtitle}
-                  </Text>
-                </Card>
-              ))}
-
+          <View className="mb-7">
+            <View className="mb-3 flex-row items-center justify-between px-margin-mobile">
+              <Text accessibilityRole="header" className="font-inter-bold text-title-md text-on-surface">
+                Folders
+              </Text>
               <Pressable
                 onPress={() => setShowCreateFolder(true)}
-                className="min-h-[136px] w-[48.5%] items-center justify-center rounded-3xl border-2 border-dashed border-outline-variant/70 active:bg-surface-container"
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="New folder"
+                className="h-9 flex-row items-center gap-1 rounded-full bg-primary-container px-3 active:opacity-70"
               >
-                <View className="mb-2 h-11 w-11 items-center justify-center rounded-full bg-surface-container-lowest">
-                  <Icon name="add" size={24} className="text-primary" />
-                </View>
-                <Text className="font-inter-semibold text-label-md text-on-surface-variant">New Folder</Text>
+                <Icon name="add" size={18} dim={false} className="text-primary" />
+                <Text className="font-inter-semibold text-[13.5px] text-primary">New folder</Text>
               </Pressable>
             </View>
+            {folders.length === 0 ? (
+              <Text className="px-margin-mobile font-inter text-[14px] text-on-surface-variant">
+                No folders yet. Tap New folder to make one.
+              </Text>
+            ) : null}
+            {/* Two rows (six folders) here; See all opens every folder. */}
+            <FolderGrid folders={folders.slice(0, FOLDERS_ON_FILES)} />
+            {folders.length > FOLDERS_ON_FILES ? (
+              <Pressable
+                onPress={() => router.push('/all-folders')}
+                accessibilityRole="button"
+                className="mx-margin-mobile mt-2 h-11 flex-row items-center justify-center gap-1 rounded-full active:bg-surface-container"
+              >
+                <Text className="font-inter-semibold text-[14.5px] text-primary">See all {folders.length} folders</Text>
+                <Icon name="chevron-right" size={18} className="text-primary" />
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
 

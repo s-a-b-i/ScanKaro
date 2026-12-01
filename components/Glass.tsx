@@ -19,12 +19,15 @@ export type GlassVariant =
   /** Sheets and text-heavy panels: denser tint so text stays readable. */
   | 'sheet'
   /** Over photos and the camera: dark, with the ~35% dimming Apple recommends over bright media. */
-  | 'media';
+  | 'media'
+  /** Thin, see-through frost for panels over a colourful backdrop (Settings): more blur, less tint. */
+  | 'clear';
 
 const TINT: Record<GlassVariant, { light: string; dark: string }> = {
   regular: { light: 'rgba(250,251,253,0.78)', dark: 'rgba(20,30,50,0.8)' },
   sheet: { light: 'rgba(250,251,253,0.86)', dark: 'rgba(17,26,44,0.9)' },
   media: { light: 'rgba(0,0,0,0.35)', dark: 'rgba(0,0,0,0.35)' },
+  clear: { light: 'rgba(255,255,255,0.55)', dark: 'rgba(20,30,50,0.5)' },
 };
 
 /**
@@ -76,7 +79,7 @@ export function GlassBackground({ radius, variant = 'regular', topOnly, noBlur }
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, corners, { overflow: 'hidden' }]}>
       {noBlur ? null : (
         <BlurView
-          intensity={Platform.OS === 'ios' ? 55 : 45}
+          intensity={variant === 'clear' ? (Platform.OS === 'ios' ? 70 : 65) : Platform.OS === 'ios' ? 55 : 45}
           tint={reflectDark ? 'dark' : 'light'}
           experimentalBlurMethod="dimezisBlurView"
           style={StyleSheet.absoluteFill}

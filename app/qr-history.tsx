@@ -136,8 +136,8 @@ export default function QrHistoryScreen() {
       />
 
       {items.length > 0 ? (
-        <View className="overflow-hidden rounded-t-[28px] px-5 pt-4" style={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}>
-          <GlassBackground radius={28} topOnly />
+        <View className="mx-3 overflow-hidden rounded-[38px] px-3 py-3" style={{ marginBottom: Math.max(insets.bottom, 12) + 4 }}>
+          <GlassBackground radius={38} />
           <Pressable
             onPress={() => void exportCsv()}
             className="h-14 flex-row items-center justify-center gap-2 rounded-full bg-primary active:opacity-85"

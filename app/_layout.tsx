@@ -99,6 +99,7 @@ export default function RootLayout() {
         <Stack.Screen name="card-details" />
         <Stack.Screen name="document/[id]" />
         <Stack.Screen name="folder/[id]" />
+        <Stack.Screen name="all-folders" />
         <Stack.Screen name="manage-pages/[id]" />
         <Stack.Screen name="annotate/[id]" options={{ presentation: 'fullScreenModal' }} />
         </Stack>

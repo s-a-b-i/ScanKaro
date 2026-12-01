@@ -1,8 +1,7 @@
-import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Tabs, useFocusEffect } from 'expo-router';
 import { ComponentProps, useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -152,9 +151,6 @@ function SkyTabBar({ state, navigation }: any) {
     if (activeName !== name && !event.defaultPrevented) navigation.navigate(name);
   };
 
-  const glassTint = isDark
-    ? (['rgba(122,167,255,0.55)', 'rgba(47,110,224,0.82)'] as const)
-    : (['rgba(79,142,247,0.72)', 'rgba(26,86,219,0.88)'] as const);
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
@@ -188,11 +184,10 @@ function SkyTabBar({ state, navigation }: any) {
         </View>
       </View>
 
-      {/* Scan: liquid-glass button floating on the right, above the bar. */}
+      {/* Scan: a solid blue button floating on the right, just above the bar. Solid (not
+          see-through) so Android draws its real soft shadow and it reads cleanly in light mode. */}
       <View pointerEvents="box-none" style={[styles.fabSlot, { bottom: fabBottom, right: FAB_RIGHT }]}>
         <Animated.View pointerEvents="none" style={[styles.ring, { borderColor: a.button[0] }, pulseStyle]} />
-        {/* Soft coloured glow under the glass (Android draws no shadow for see-through views). */}
-        <View pointerEvents="none" style={[styles.glow, { backgroundColor: isDark ? 'rgba(0,0,0,0.35)' : 'rgba(26,86,219,0.22)' }]} />
         <Animated.View style={pressStyle}>
           <Pressable
             accessibilityRole="button"
@@ -201,23 +196,16 @@ function SkyTabBar({ state, navigation }: any) {
             onPress={openCamera}
             onPressIn={() => press.set(withTiming(0.95, { duration: 110, easing: EASE_OUT }))}
             onPressOut={() => press.set(withTiming(1, { duration: 180, easing: EASE_OUT }))}
-            style={[styles.fab, { shadowColor: a.glow }]}
+            style={[styles.fab, { backgroundColor: a.button[1], shadowColor: isDark ? '#000' : '#1a56db' }]}
           >
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fabClip]}>
-              <BlurView
-                intensity={Platform.OS === 'ios' ? 50 : 40}
-                tint={isDark ? 'dark' : 'light'}
-                experimentalBlurMethod="dimezisBlurView"
-                style={StyleSheet.absoluteFill}
-              />
-              <LinearGradient colors={glassTint} start={{ x: 0.1, y: 0 }} end={{ x: 0.9, y: 1 }} style={StyleSheet.absoluteFill} />
-              {/* Light caught on the upper half, and a small bright glint. */}
+              <LinearGradient colors={a.button} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={StyleSheet.absoluteFill} />
+              {/* A soft gloss on the top half. */}
               <LinearGradient
-                colors={['rgba(255,255,255,0.55)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0)']}
-                locations={[0, 0.45, 0.6]}
+                colors={['rgba(255,255,255,0.28)', 'rgba(255,255,255,0)']}
+                locations={[0, 0.55]}
                 style={StyleSheet.absoluteFill}
               />
-              <View style={styles.glint} />
               <View style={[StyleSheet.absoluteFill, styles.rim]} />
             </View>
             <Icon name="document-scanner" size={27} dim={false} className="text-[#ffffff]" />
@@ -270,18 +258,17 @@ const styles = StyleSheet.create({
   pill: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: RADIUS - PAD, borderWidth: 1 },
   fabSlot: { position: 'absolute', width: SCAN_FAB, height: SCAN_FAB, alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute', width: SCAN_FAB, height: SCAN_FAB, borderRadius: SCAN_FAB / 2, borderWidth: 2 },
-  glow: { position: 'absolute', width: SCAN_FAB, height: SCAN_FAB, borderRadius: SCAN_FAB / 2, top: 7, transform: [{ scale: 1.04 }] },
   fab: {
     width: SCAN_FAB,
     height: SCAN_FAB,
     borderRadius: SCAN_FAB / 2,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.32,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
   },
   fabClip: { borderRadius: SCAN_FAB / 2, overflow: 'hidden' },
-  glint: { position: 'absolute', top: 7, left: 14, width: 16, height: 7, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.55)', transform: [{ rotate: '-25deg' }] },
-  rim: { borderRadius: SCAN_FAB / 2, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.7)' },
+  rim: { borderRadius: SCAN_FAB / 2, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
 });

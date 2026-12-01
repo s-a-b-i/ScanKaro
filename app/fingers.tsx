@@ -196,10 +196,10 @@ export default function FingersScreen() {
       </Text>
 
       <View
-        className="overflow-hidden rounded-t-[28px] px-4 pt-3"
-        style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}
+        className="mx-3 overflow-hidden rounded-[32px] px-4 py-3"
+        style={{ marginBottom: Math.max(insets.bottom, 12) + 4 }}
       >
-        <GlassBackground radius={28} variant="media" topOnly />
+        <GlassBackground radius={32} variant="media" />
         <View className="flex-row items-center justify-between">
           <View className="flex-row items-center gap-2">
             {BRUSHES.map((b) => {
