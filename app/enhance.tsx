@@ -11,8 +11,8 @@ import { ScanningOverlay } from '../components/scan/ScanningOverlay';
 import { EditableTitle } from '../components/EditableTitle';
 import { useApp } from '../context/AppProvider';
 import { useScan } from '../context/ScanProvider';
+import { localDocumentService } from '../services/local/library';
 import { uploadScanPages } from '../services/uploadScan';
-import { cropDocumentFromUri } from '../utils/documentScan';
 import { defaultScanTitle } from '../utils/scanTitle';
 import { clearTempFiles } from '../utils/tempFiles';
 import { DEFAULT_ENHANCE_FILTER, ENHANCE_FILTERS, EnhanceFilter } from '../utils/enhance';
@@ -82,7 +82,7 @@ export default function EnhanceScreen() {
 
   // A new scan gets a name straight away (shown, and editable, in the header).
   useEffect(() => {
-    if (!title && pages.length > 0) setTitle(defaultScanTitle());
+    if (!title && pages.length > 0 && !params.editDoc) setTitle(defaultScanTitle());
   }, [pages.length, title, setTitle]);
 
   // Open on page 1. Adding pages leaves the last one active, so a 10-page scan would
@@ -92,10 +92,15 @@ export default function EnhanceScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const params = useLocalSearchParams<{ filter?: string }>();
+  const params = useLocalSearchParams<{ filter?: string; editDoc?: string; editPage?: string }>();
+  /** Editing one page of a saved document: Save writes it back over that page. */
+  const editing = params.editDoc ? { docId: params.editDoc, page: Math.max(0, Number(params.editPage) || 0) } : null;
   const initialFilter = ENHANCE_FILTERS.some((f) => f.key === params.filter)
     ? (params.filter as EnhanceFilter)
-    : DEFAULT_ENHANCE_FILTER;
+    : editing
+      ? // A saved page is already enhanced: start from it as it is.
+        'original'
+      : DEFAULT_ENHANCE_FILTER;
   const [filter, setFilter] = useState<EnhanceFilter>(initialFilter);
   const [preview, setPreview] = useState<PagePreview | null>(null);
   const [shownUri, setShownUri] = useState<string | null>(null);
@@ -189,18 +194,8 @@ export default function EnhanceScreen() {
     try {
       const page = await addPageWithPrompt();
       if (!page) return;
-      if (page.reviewed) {
-        // Camera page: the user already framed and turned it on the review screen. Crop it
-        // now and keep the photo + frame, so Crop can reopen it later.
-        if (page.corners) {
-          addPage(await cropDocumentFromUri(page.uri, page.corners), null, { uri: page.uri, corners: page.corners });
-        } else {
-          addPage(page.uri);
-        }
-        return;
-      }
+      // Scanner pages come back cropped; a gallery photo opens Crop on its found page.
       addPage(page.uri, page.corners);
-      // Gallery photos still need their page cropped.
       if (page.corners) router.push({ pathname: '/crop', params: { from: 'enhance' } });
     } catch (error) {
       Alert.alert('Could not add page', error instanceof Error ? error.message : 'Please try again.');
@@ -236,6 +231,15 @@ export default function EnhanceScreen() {
         });
       }
       setBusy('store');
+      if (editing) {
+        await localDocumentService.replacePage(editing.docId, editing.page, finalPages[0]);
+        await refreshDocuments();
+        finish();
+        clearTempFiles();
+        // Back to the page (or document) it was opened from, which reloads it.
+        goBackOr(router, `/document/${editing.docId}`);
+        return;
+      }
       // Saved straight away: there is no separate Save step. The document opens with its
       // name, folder and Share on top, where all of them can still be changed.
       const { documentId: savedId } = await uploadScanPages(finalPages, {
@@ -288,13 +292,19 @@ export default function EnhanceScreen() {
           <Icon name="arrow-back" size={24} className="text-white" />
         </Pressable>
         <View className="min-w-0 flex-1 px-1">
-          <EditableTitle
-            value={title || defaultScanTitle()}
-            onChange={setTitle}
-            textClass="text-white"
-            iconClass="text-white/60"
-            underline="#62C0F2"
-          />
+          {editing ? (
+            <Text className="font-inter-semibold text-[17px] text-white" numberOfLines={1}>
+              Edit page {editing.page + 1}
+            </Text>
+          ) : (
+            <EditableTitle
+              value={title || defaultScanTitle()}
+              onChange={setTitle}
+              textClass="text-white"
+              iconClass="text-white/60"
+              underline="#62C0F2"
+            />
+          )}
         </View>
         <Pressable
           onPressIn={() => setComparing(true)}
@@ -436,12 +446,14 @@ export default function EnhanceScreen() {
         <ToolButton icon="rotate-right" label="Right" onPress={() => void rotate(90)} disabled={!!busy} />
         <ToolButton icon="crop" label="Crop" onPress={() => router.push({ pathname: '/crop', params: { from: 'enhance' } })} disabled={!!busy} />
         <ToolButton icon="pan-tool-alt" label="Fingers" onPress={() => router.push('/fingers')} disabled={!!busy || loading} />
-        <ToolButton
-          icon="add-photo-alternate"
-          label="Add page"
-          onPress={() => void handleAddPage()}
-          disabled={!!busy}
-        />
+        {editing ? null : (
+          <ToolButton
+            icon="add-photo-alternate"
+            label="Add page"
+            onPress={() => void handleAddPage()}
+            disabled={!!busy}
+          />
+        )}
         <SkyButton label="Save" icon="check" iconOnly onPress={() => void handleDone()} disabled={!!busy || loading} />
       </View>
     </View>
