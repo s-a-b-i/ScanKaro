@@ -1,5 +1,6 @@
 /**
- * Native page finder (Android): the same algorithm as utils/pageDetector.ts, run in Kotlin.
+ * Native page finder (Android): the edge search of utils/pageDetector.ts run in Kotlin, backed
+ * by an ML page-corner model for pages the edge search misses (busy or low-contrast scenes).
  * Missing on iOS, on web and in builds made before this module was added: `isAvailable` is
  * false there and callers use the JS detector.
  */
@@ -10,7 +11,7 @@ import type { PageQuad } from '../../utils/pageDetector';
 type NativeResult = { points: number[]; score: number } | null;
 
 type NativeModule = {
-  detectPixels(pixels: Uint8Array, width: number, height: number, format: string, target: number): NativeResult;
+  detectPixels(pixels: Uint8Array, width: number, height: number, format: string, target: number): Promise<NativeResult>;
   detectFile(uri: string, target: number): Promise<NativeResult>;
 };
 
@@ -24,10 +25,13 @@ function toQuad(r: NativeResult): PageQuad | null {
   return { points, score: r.score };
 }
 
-/** Page in packed 8-bit pixels (RGBA, BGRA, ARGB, RGB…), shrunk to about `target` px first. */
-export function detectInPixels(pixels: Uint8Array, width: number, height: number, format: string, target: number): PageQuad | null {
+/**
+ * Page in packed 8-bit pixels (RGBA, BGRA, ARGB, RGB…), shrunk to about `target` px first.
+ * Our edge search, then (if it finds nothing) the ML corner model checked against the edges.
+ */
+export async function detectInPixels(pixels: Uint8Array, width: number, height: number, format: string, target: number): Promise<PageQuad | null> {
   if (!native) return null;
-  return toQuad(native.detectPixels(pixels, width, height, format, target));
+  return toQuad(await native.detectPixels(pixels, width, height, format, target));
 }
 
 /** Page in a photo file; corners normalized (0..1) to the photo. */

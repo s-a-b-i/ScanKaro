@@ -17,8 +17,6 @@ export type PreparedImport = {
   uri: string;
   /** Detected page edges in `uri`'s pixels, or null when no page was found. */
   corners: DocumentCorners | null;
-  /** The user already set the frame (camera review screen): no Crop step needed. */
-  reviewed?: boolean;
 };
 
 /**
@@ -62,15 +60,12 @@ export async function importFromGallery(onPicked?: () => void): Promise<Prepared
 }
 
 /**
- * Captures one page with our own camera screen (live outline, then crop and rotate review).
- * The result is already reviewed: its corners are the user's frame. Web has no camera
- * screen, so it falls back to the system camera with edge detection.
+ * Captures one page with our own camera screen (live outline, Auto capture). The caller
+ * opens Crop on the found page. Web has no camera screen, so it falls back to the system
+ * camera with edge detection.
  */
 async function capturePage(): Promise<PreparedImport | null> {
-  if (Platform.OS !== 'web') {
-    const page = await captureOnePage();
-    return page ? { ...page, reviewed: true } : null;
-  }
+  if (Platform.OS !== 'web') return captureOnePage();
   const uri = await pickScanCamera();
   return uri ? prepareGalleryImage(uri) : null;
 }

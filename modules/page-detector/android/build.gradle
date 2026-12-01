@@ -12,8 +12,21 @@ android {
     versionCode 1
     versionName "0.1.0"
   }
+  // The corner model is loaded straight from the APK: keep it uncompressed.
+  androidResources {
+    noCompress += ['ort']
+  }
 }
 
 dependencies {
+  // Runs the page-corner model (CornerModel.kt). Same version the model file was made with.
+  implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.23.2'
+
   testImplementation 'junit:junit:4.13.2'
+  // Plain JVM tests can't load the Android build of ONNX Runtime: use the desktop one there.
+  testImplementation 'com.microsoft.onnxruntime:onnxruntime:1.23.2'
+}
+
+configurations.matching { it.name.contains('UnitTestRuntimeClasspath') || it.name.contains('UnitTestCompileClasspath') }.configureEach {
+  exclude group: 'com.microsoft.onnxruntime', module: 'onnxruntime-android'
 }

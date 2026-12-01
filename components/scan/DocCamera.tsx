@@ -208,7 +208,7 @@ const SnapshotDocCamera = forwardRef<DocCameraHandle, Props>(function SnapshotDo
           if (stopped) break;
           // Native (Kotlin) finder when the build has it: same result, far less JS time.
           const found = nativePageDetector.isAvailable
-            ? nativePageDetector.detectInPixels(new Uint8Array(raw.buffer), raw.width, raw.height, raw.pixelFormat, side)
+            ? await nativePageDetector.detectInPixels(new Uint8Array(raw.buffer), raw.width, raw.height, raw.pixelFormat, side)
             : detectPageQuad(toGray(raw.buffer, raw.width, raw.height, raw.pixelFormat), raw.width, raw.height);
           onQuadRef.current?.(found ? { points: found.points, score: found.score, frameW: raw.width, frameH: raw.height } : null);
           await new Promise((r) => setTimeout(r, nativePageDetector.isAvailable ? NATIVE_SNAPSHOT_GAP : SNAPSHOT_GAP));
