@@ -18,8 +18,9 @@ export function BrandMark({ size = 64, shape = 'tile', accessibilityLabel = 'Sca
     <Svg width={size} height={size} viewBox="0 0 1024 1024" accessibilityLabel={accessibilityLabel} accessible>
       <Defs>
         <LinearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#2C2E35" />
-          <Stop offset="1" stopColor="#131418" />
+          <Stop offset="0" stopColor="#4F8EF7" />
+          <Stop offset="0.55" stopColor="#1A56DB" />
+          <Stop offset="1" stopColor="#123F9E" />
         </LinearGradient>
         <RadialGradient id="sheen" cx="0.3" cy="0.2" r="0.9">
           <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.1" />
