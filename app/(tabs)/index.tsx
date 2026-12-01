@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AmbientWash } from '../../components/AmbientWash';
 
 import { CloudWisps, DocScanArt, ScanLogo } from '../../components/ScanArt';
-import { FileIcon, FolderIcon } from '../../components/FileIcons';
+import { FileIcon } from '../../components/FileIcons';
 import { GlassBackground, GlassButton } from '../../components/Glass';
 import { Enter, PressScale } from '../../components/motion';
 import { DocumentListItem } from '../../components/DocumentListItem';
@@ -40,7 +40,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const bottomInset = useTabBarInset();
-  const { folders, toggleFavorite } = useApp();
+  const { toggleFavorite } = useApp();
   const startScan = useStartScan();
   const { isDark } = useTheme();
   const a = accent(isDark);
@@ -273,32 +273,6 @@ export default function HomeScreen() {
               )
             )}
             </Enter>
-
-            {folders.length > 0 ? (
-              <>
-                <Text accessibilityRole="header" className="mb-3 mt-7 font-inter-bold text-[18px] text-on-surface">
-                  Folders
-                </Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  className="-mx-5"
-                  contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}
-                >
-                  {folders.map((folder, i) => (
-                    <Pressable
-                      key={folder.id}
-                      onPress={() => router.push(`/folder/${folder.id}`)}
-                      className="h-11 flex-row items-center gap-2 rounded-full bg-surface-container-lowest pl-2.5 pr-4 active:opacity-70"
-                    >
-                      <FolderIcon index={i} size={26} />
-                      <Text className="font-inter-semibold text-[14px] text-on-surface">{folder.title}</Text>
-                      <Text className="font-inter text-[13px] text-on-surface-variant">{folder.count}</Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              </>
-            ) : null}
         </>
       </ScrollView>
 

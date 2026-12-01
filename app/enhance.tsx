@@ -375,10 +375,10 @@ export default function EnhanceScreen() {
 
       {/* Tools */}
       <View
-        className="flex-row items-center justify-between overflow-hidden rounded-t-[28px] px-3 pt-3"
-        style={{ paddingBottom: Math.max(insets.bottom, 12) + 4 }}
+        className="mx-3 flex-row items-center justify-between overflow-hidden rounded-[36px] px-3 py-2.5"
+        style={{ marginBottom: Math.max(insets.bottom, 12) + 4 }}
       >
-        <GlassBackground radius={28} variant="media" topOnly />
+        <GlassBackground radius={36} variant="media" />
         <ToolButton icon="rotate-left" label="Left" onPress={() => void rotate(-90)} disabled={!!busy} />
         <ToolButton icon="rotate-right" label="Right" onPress={() => void rotate(90)} disabled={!!busy} />
         <ToolButton icon="crop" label="Crop" onPress={() => router.push({ pathname: '/crop', params: { from: 'enhance' } })} disabled={!!busy} />

@@ -1,47 +1,51 @@
+/**
+ * Save: a simple last step. A large preview, the name, which folder (one row of chips), and
+ * two buttons: Save (into the library) and Share (PDF or images, picked when sharing).
+ * Page size and quality are chosen for the user: page-shaped for receipts, A4 otherwise, at
+ * high quality.
+ */
 import { useRouter } from 'expo-router';
-
 import { useEffect, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CreateFolderSheet } from '../components/CreateFolderSheet';
 import { Icon } from '../components/Icon';
-import { GlassBackground } from '../components/Glass';
+import { FolderIcon } from '../components/FileIcons';
+import { FrostBackdrop } from '../components/FrostBackdrop';
+import { GlassBackground, GlassButton } from '../components/Glass';
 import { LoadingOverlay } from '../components/LoadingOverlay';
-import { ScreenHeader } from '../components/ScreenHeader';
 import { appConfig } from '../constants/config';
+import { accent } from '../constants/brand';
+import { useTheme } from '../constants/theme';
 import { useApp } from '../context/AppProvider';
 import { useScan } from '../context/ScanProvider';
 import { uploadScanPages } from '../services/uploadScan';
-import { imagesToPdf, PdfFileSize, sharePdf } from '../utils/pdf';
+import { imagesToPdf, sharePdf } from '../utils/pdf';
 import { imagesShareFile, shareImagesResult } from '../utils/pdfToImages';
 import { pageSizeFor } from '../utils/pageShape';
 import { clearTempFiles } from '../utils/tempFiles';
 import { goBackOr } from '../utils/navigation';
 
-const QUALITY_LABELS = ['Low', 'Medium', 'High'];
-/** PDF image quality for each label: smaller files at Low, sharpest at High. */
-const QUALITY_SIZES: PdfFileSize[] = ['smaller', 'medium', 'standard'];
-
 export default function ExportScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { colors, isDark } = useTheme();
+  const a = accent(isDark);
   const { folders, createFolder, refreshDocuments, refreshFolders } = useApp();
   const { pages, pageCount, title, folderId, documentId, setTitle, setFolderId, finish } = useScan();
 
-  const [showFolders, setShowFolders] = useState(false);
   const [showCreateFolder, setShowCreateFolder] = useState(false);
+  const [showFolderPicker, setShowFolderPicker] = useState(false);
   const [creatingFolder, setCreatingFolder] = useState(false);
-  const [format, setFormat] = useState<'PDF' | 'JPEG'>('PDF');
-  const [pageSize, setPageSize] = useState<'A4' | 'Letter' | 'Fit'>('A4');
-  const [sharing, setSharing] = useState(false);
-  const [quality, setQuality] = useState(3);
-  const [saving, setSaving] = useState(false);
+  const [fitPages, setFitPages] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
 
-  // Receipts (long, narrow pages) default to a page cut to their shape.
+  // Receipts (long, narrow pages) share as a PDF cut to their shape.
   useEffect(() => {
     let alive = true;
-    void pageSizeFor(pages).then((size) => alive && size === 'fit' && setPageSize('Fit'));
+    void pageSizeFor(pages).then((size) => alive && setFitPages(size === 'fit'));
     return () => {
       alive = false;
     };
@@ -54,17 +58,14 @@ export default function ExportScreen() {
     }
   }, [pages.length, title, setTitle]);
 
-  const selectedFolder = folders.find((f) => f.id === folderId);
-  const previewUri = pages[0];
-
   if (pageCount === 0) {
     return (
       <View className="flex-1 items-center justify-center bg-surface px-8" style={{ paddingTop: insets.top }}>
         <Text className="mb-4 text-center font-inter text-body-lg text-on-surface-variant">
-          No pages to export. Scan a document first.
+          No pages to save. Scan a document first.
         </Text>
-        <Pressable onPress={() => router.replace('/scan')} className="rounded-xl bg-primary px-6 py-3">
-          <Text className="font-inter-semibold text-title-md text-on-primary">Start Scanning</Text>
+        <Pressable onPress={() => router.replace('/scan')} className="rounded-full bg-primary px-6 py-3">
+          <Text className="font-inter-semibold text-title-md text-on-primary">Start scanning</Text>
         </Pressable>
       </View>
     );
@@ -72,14 +73,9 @@ export default function ExportScreen() {
 
   const save = async () => {
     const docTitle = title.trim() || 'Untitled Scan';
-
-    setSaving(true);
+    setBusy(appConfig.cloud.enabled ? 'Uploading your scan…' : 'Saving your scan…');
     try {
-      const { documentId: savedId } = await uploadScanPages(pages, {
-        title: docTitle,
-        folderId,
-        documentId,
-      });
+      const { documentId: savedId } = await uploadScanPages(pages, { title: docTitle, folderId, documentId });
       await Promise.all([refreshDocuments(), refreshFolders()]);
       finish();
       // Pages are now copied into the library; working files are no longer needed.
@@ -93,37 +89,37 @@ export default function ExportScreen() {
         error instanceof Error ? error.message : 'Could not save your document. Try again.',
       );
     } finally {
-      setSaving(false);
+      setBusy(null);
     }
   };
 
-  const handleShare = async () => {
-    if (pages.length === 0) return;
+  const shareAs = async (kind: 'pdf' | 'images') => {
     const docTitle = title.trim() || 'Scan';
     try {
-      if (format === 'PDF') {
-        // Build a real PDF of every page and open the share sheet (save, send, print).
-        setSharing(true);
-        const pdf = await imagesToPdf(pages, {
-          title: docTitle,
-          pageSize: pageSize === 'A4' ? 'a4' : pageSize === 'Letter' ? 'letter' : 'fit',
-          size: QUALITY_SIZES[quality - 1],
-          searchable: true,
-        });
-        setSharing(false);
+      if (kind === 'pdf') {
+        setBusy('Creating PDF…');
+        const pdf = await imagesToPdf(pages, { title: docTitle, pageSize: fitPages ? 'fit' : 'a4', size: 'standard', searchable: true });
+        setBusy(null);
         await sharePdf(pdf);
       } else {
-        // JPEG: every page, not just the first. One page shares as the .jpg, several as a .zip.
-        setSharing(true);
+        // Every page: one page shares as the .jpg, several as a .zip.
+        setBusy('Preparing images…');
         const result = await imagesShareFile(pages, docTitle);
-        setSharing(false);
+        setBusy(null);
         await shareImagesResult(result);
       }
     } catch (error) {
-      setSharing(false);
+      setBusy(null);
       Alert.alert('Could not share', error instanceof Error ? error.message : 'Please try again.');
     }
   };
+
+  const share = () =>
+    Alert.alert('Share as', undefined, [
+      { text: 'PDF', onPress: () => void shareAs('pdf') },
+      { text: pageCount > 1 ? 'Images (.zip)' : 'Image (JPG)', onPress: () => void shareAs('images') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
 
   const handleCreateFolder = async (name: string) => {
     setCreatingFolder(true);
@@ -131,7 +127,6 @@ export default function ExportScreen() {
       const folder = await createFolder(name);
       setFolderId(folder.id);
       setShowCreateFolder(false);
-      setShowFolders(false);
     } catch (error) {
       Alert.alert('Error', error instanceof Error ? error.message : 'Could not create folder');
     } finally {
@@ -139,100 +134,93 @@ export default function ExportScreen() {
     }
   };
 
+  const folderIndex = folders.findIndex((f) => f.id === folderId);
+  const chosen = folderIndex >= 0 ? folders[folderIndex] : null;
+  const pickFolder = (id: string | null) => {
+    setFolderId(id);
+    setShowFolderPicker(false);
+  };
   return (
-    <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
-      <ScreenHeader title="Save Document" onBack={() => goBackOr(router, '/scan')} />
-      <LoadingOverlay visible={saving} message={appConfig.cloud.enabled ? 'Uploading your scan…' : 'Saving your scan…'} />
-      <LoadingOverlay visible={sharing} message="Creating PDF…" />
+    <View className="flex-1 bg-background">
+      <FrostBackdrop />
+      <LoadingOverlay visible={!!busy} message={busy ?? ''} />
 
-      <ScrollView contentContainerClassName="gap-stack-lg px-margin-mobile pb-36 pt-stack-lg">
-        <View className="flex-row gap-gutter">
-          <View className="aspect-[3/4] w-1/3 overflow-hidden rounded-2xl bg-white">
-            <Image source={{ uri: previewUri }} className="h-full w-full" resizeMode="cover" />
-            <View className="absolute bottom-2 left-2 right-2 items-center rounded-full bg-black/60 py-1">
-              <Text className="font-inter-semibold text-[11px] text-white">
-                Page 1 of {pageCount}
-              </Text>
+      {/* Header: glass back button, centred title */}
+      <View className="flex-row items-center px-4" style={{ paddingTop: insets.top + 6, height: insets.top + 62 }}>
+        <GlassButton onPress={() => goBackOr(router, '/scan')} accessibilityLabel="Go back" size={44} variant="clear" style={styles.lift}>
+          <Icon name="arrow-back-ios-new" size={18} dim={false} className="text-on-surface" />
+        </GlassButton>
+        <Text className="flex-1 text-center font-inter-bold text-[18px] text-on-surface">Save</Text>
+        <View className="w-11" />
+      </View>
+
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: insets.bottom + 120 }} showsVerticalScrollIndicator={false}>
+        {/* Preview in a frosted frame */}
+        <View className="items-center">
+          <View className="w-[64%] overflow-hidden rounded-[26px] p-2.5" style={styles.lift}>
+            <GlassBackground radius={26} variant="clear" />
+            <View className="aspect-[3/4] w-full overflow-hidden rounded-[18px] bg-white">
+              <Image source={{ uri: pages[0] }} className="h-full w-full" resizeMode="cover" />
             </View>
           </View>
-
-          <View className="flex-1 gap-gutter">
-            <View className="gap-1">
-              <Text className="ml-1 font-inter text-label-md text-on-surface-variant">Document Name</Text>
-              <TextInput
-                value={title}
-                onChangeText={setTitle}
-                placeholder="Enter document name"
-                placeholderTextColor="#6d7a77"
-                className="h-12 rounded-2xl bg-surface-container-lowest px-4 font-inter text-body-lg text-on-surface"
-              />
-            </View>
-
-            <View className="gap-1">
-              <Text className="ml-1 font-inter text-label-md text-on-surface-variant">Save to Folder</Text>
-              <Pressable
-                onPress={() => setShowFolders((v) => !v)}
-                className="h-12 flex-row items-center justify-between rounded-2xl bg-surface-container-lowest px-4"
-              >
-                <View className="flex-row items-center gap-3">
-                  <Icon name="folder" size={20} className="text-primary" />
-                  <Text className="font-inter text-body-lg text-on-surface">
-                    {selectedFolder?.title ?? 'Root (no folder)'}
-                  </Text>
-                </View>
-                <Icon name="expand-more" size={22} className="text-on-surface-variant" />
-              </Pressable>
-              {showFolders ? (
-                <View className="mt-2 overflow-hidden rounded-2xl bg-surface-container-lowest">
-                  <Pressable
-                    onPress={() => {
-                      setFolderId(null);
-                      setShowFolders(false);
-                    }}
-                    className={`flex-row items-center gap-3 p-3 ${folderId == null ? 'bg-primary/10' : ''}`}
-                  >
-                    <Icon name="home" size={18} className="text-on-surface" />
-                    <Text className="font-inter text-body-lg text-on-surface">Root (no folder)</Text>
-                  </Pressable>
-                  {folders.map((folder) => (
-                    <Pressable
-                      key={folder.id}
-                      onPress={() => {
-                        setFolderId(folder.id);
-                        setShowFolders(false);
-                      }}
-                      className={`flex-row items-center gap-3 p-3 ${folderId === folder.id ? 'bg-primary/10' : ''}`}
-                    >
-                      {folderId === folder.id ? (
-                        <Icon name="check" size={18} className="text-primary" />
-                      ) : (
-                        <Icon name="folder" size={18} className="text-on-surface" />
-                      )}
-                      <Text className="font-inter text-body-lg text-on-surface">{folder.title}</Text>
-                    </Pressable>
-                  ))}
-                  <Pressable
-                    onPress={() => {
-                      setShowFolders(false);
-                      setShowCreateFolder(true);
-                    }}
-                    className="flex-row items-center gap-3 border-t border-outline-variant/30 p-3"
-                  >
-                    <Icon name="create-new-folder" size={18} className="text-primary" />
-                    <Text className="font-inter text-body-lg text-primary">New Folder</Text>
-                  </Pressable>
-                </View>
-              ) : null}
-            </View>
+          <View className="mt-3 overflow-hidden rounded-full px-3 py-1">
+            <GlassBackground radius={14} variant="clear" noBlur />
+            <Text className="font-inter-semibold text-[12.5px] text-on-surface-variant">
+              {pageCount} page{pageCount === 1 ? '' : 's'}
+            </Text>
           </View>
         </View>
 
+        {/* Name */}
+        <Text className="mb-2 ml-1 mt-6 font-inter-semibold text-[13px] uppercase tracking-wider text-on-surface-variant">Name</Text>
+        <View className="h-14 flex-row items-center overflow-hidden rounded-[20px] px-4" style={styles.lift}>
+          <GlassBackground radius={20} variant="clear" />
+          <TextInput
+            value={title}
+            onChangeText={setTitle}
+            placeholder="Document name"
+            placeholderTextColor={`${colors['on-surface-variant']}99`}
+            selectTextOnFocus
+            accessibilityLabel="Document name"
+            className="flex-1 py-0 font-inter-semibold text-[17px] text-on-surface"
+          />
+          <Icon name="edit" size={19} className="text-primary" />
+        </View>
+
+        {/* Folder: one row showing where it goes; tap to choose */}
+        <Text className="mb-2 ml-1 mt-6 font-inter-semibold text-[13px] uppercase tracking-wider text-on-surface-variant">Save to</Text>
+        <Pressable
+          onPress={() => setShowFolderPicker(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`Folder: ${chosen?.title ?? 'No folder'}. Change`}
+          className="h-16 flex-row items-center gap-3 overflow-hidden rounded-[20px] px-3 active:opacity-80"
+          style={styles.lift}
+        >
+          <GlassBackground radius={20} variant="clear" />
+          {chosen ? (
+            <FolderIcon index={folderIndex} size={40} />
+          ) : (
+            <View className="h-10 w-10 items-center justify-center rounded-xl bg-surface-container">
+              <Icon name="inbox" size={22} dim={false} className="text-on-surface-variant" />
+            </View>
+          )}
+          <View className="min-w-0 flex-1">
+            <Text className="font-inter-semibold text-[16px] text-on-surface" numberOfLines={1}>
+              {chosen?.title ?? 'No folder'}
+            </Text>
+            <Text className="font-inter text-[12.5px] text-on-surface-variant" numberOfLines={1}>
+              {chosen ? `${chosen.count} file${chosen.count === 1 ? '' : 's'}` : 'Saved in All Documents'}
+            </Text>
+          </View>
+          <Text className="font-inter-semibold text-[14px] text-primary">Change</Text>
+        </Pressable>
+        {/* All pages (only when there are several) */}
         {pageCount > 1 ? (
-          <View>
-            <Text className="mb-2 ml-1 font-inter text-label-md text-on-surface-variant">All pages</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2.5">
+          <>
+            <Text className="mb-2 ml-1 mt-5 font-inter-semibold text-[13px] uppercase tracking-wider text-on-surface-variant">Pages</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4" contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 6, gap: 10 }}>
               {pages.map((uri, index) => (
-                <View key={`${uri}-${index}`} className="h-[104px] w-[78px] overflow-hidden rounded-xl bg-white">
+                <View key={`${uri}-${index}`} className="h-[96px] w-[72px] overflow-hidden rounded-xl bg-white" style={styles.lift}>
                   <Image source={{ uri }} className="h-full w-full" resizeMode="cover" />
                   <View className="absolute bottom-1 right-1 rounded-full bg-black/60 px-1.5">
                     <Text className="font-inter-semibold text-[11px] text-white">{index + 1}</Text>
@@ -240,99 +228,84 @@ export default function ExportScreen() {
                 </View>
               ))}
             </ScrollView>
-          </View>
+          </>
         ) : null}
+      </ScrollView>
 
-        <View className="gap-gutter">
-          <View className="rounded-3xl bg-surface-container-lowest p-4">
-            <Text className="mb-3 font-inter text-label-md text-on-surface-variant">Export Format</Text>
-            <View className="flex-row rounded-full bg-surface-container p-1">
-              {(['PDF', 'JPEG'] as const).map((f) => (
-                <Pressable
-                  key={f}
-                  onPress={() => setFormat(f)}
-                  className={`flex-1 items-center rounded-full py-2 ${format === f ? 'bg-primary' : ''}`}
-                >
-                  <Text className={`font-inter-semibold text-title-md ${format === f ? 'text-on-primary' : 'text-secondary'}`}>
-                    {f}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Text className="mt-2 font-inter text-body-sm text-on-surface-variant">
-              {format === 'PDF'
-                ? 'Share creates a PDF of all pages. Save keeps the pages in your library.'
-                : pageCount > 1
-                  ? 'Share sends every page as a JPEG, together in one .zip. Save keeps the pages in your library.'
-                  : 'Share sends the page as a JPEG image. Save keeps the pages in your library.'}
-            </Text>
+      {/* Floating actions: glossy Save, glass Share */}
+      <View className="absolute left-4 right-4 flex-row items-center gap-3" style={{ bottom: insets.bottom + 16 }}>
+        <Pressable
+          onPress={() => void save()}
+          disabled={!!busy}
+          accessibilityRole="button"
+          accessibilityLabel="Save document"
+          className={`h-[58px] flex-1 overflow-hidden rounded-full active:opacity-90 ${busy ? 'opacity-60' : ''}`}
+          style={[styles.saveShadow, { shadowColor: a.glow }]}
+        >
+          <LinearGradient colors={a.button} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={['rgba(255,255,255,0.3)', 'rgba(255,255,255,0)']} locations={[0, 0.55]} style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, styles.saveRim]} />
+          <View className="flex-1 flex-row items-center justify-center gap-2">
+            <Icon name="check" size={22} dim={false} className="text-[#ffffff]" />
+            <Text className="font-inter-semibold text-[17px] text-[#ffffff]">Save</Text>
           </View>
+        </Pressable>
+        <GlassButton onPress={share} accessibilityLabel="Share" size={58} variant="clear" style={styles.lift}>
+          <Icon name="share" size={23} dim={false} className="text-primary" />
+        </GlassButton>
+      </View>
 
-          <View className={`rounded-3xl bg-surface-container-lowest p-4 ${format === 'PDF' ? '' : 'opacity-50'}`}>
-            <Text className="mb-3 font-inter text-label-md text-on-surface-variant">PDF Page Size</Text>
-            <View className="flex-row rounded-full bg-surface-container p-1">
-              {(['A4', 'Letter', 'Fit'] as const).map((size) => (
-                <Pressable
-                  key={size}
-                  onPress={() => setPageSize(size)}
-                  className={`flex-1 items-center rounded-full py-2 ${pageSize === size ? 'bg-primary' : ''}`}
-                >
-                  <Text className={`font-inter-semibold text-title-md ${pageSize === size ? 'text-on-primary' : 'text-secondary'}`}>
-                    {size}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-
-          <View className={`rounded-3xl bg-surface-container-lowest p-4 ${format === 'PDF' ? '' : 'opacity-50'}`}>
-            <Text className="mb-3 font-inter text-label-md text-on-surface-variant">PDF Quality</Text>
-            <View className="flex-row rounded-full bg-surface-container p-1" accessibilityRole="radiogroup">
-              {QUALITY_LABELS.map((label, index) => {
-                const active = quality === index + 1;
+      {/* Folder picker */}
+      <Modal visible={showFolderPicker} transparent animationType="slide" onRequestClose={() => setShowFolderPicker(false)}>
+        <View className="flex-1 justify-end bg-black/40">
+          <Pressable className="flex-1" onPress={() => setShowFolderPicker(false)} accessibilityLabel="Close" />
+          <View className="max-h-[70%] overflow-hidden rounded-t-[32px] pt-3" style={{ paddingBottom: insets.bottom + 12 }}>
+            <GlassBackground radius={32} variant="sheet" topOnly />
+            <View className="mb-3 h-1 w-10 self-center rounded-full bg-outline-variant" />
+            <Text className="mb-2 px-5 font-inter-bold text-[20px] text-on-surface">Save to</Text>
+            <ScrollView contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 8 }}>
+              {[{ id: null as string | null, title: 'No folder', sub: 'Saved in All Documents' }, ...folders.map((f) => ({ id: f.id as string | null, title: f.title, sub: `${f.count} file${f.count === 1 ? '' : 's'}` }))].map((row, i) => {
+                const on = (folderId ?? null) === row.id;
                 return (
                   <Pressable
-                    key={label}
-                    onPress={() => setQuality(index + 1)}
+                    key={row.id ?? 'none'}
+                    onPress={() => pickFolder(row.id)}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: active }}
-                    className={`h-11 flex-1 items-center justify-center rounded-full ${active ? 'bg-primary' : ''}`}
+                    accessibilityState={{ checked: on }}
+                    className={`mb-1 h-16 flex-row items-center gap-3 rounded-2xl px-3 ${on ? 'bg-primary/10' : 'active:bg-on-surface/5'}`}
                   >
-                    <Text
-                      className={`font-inter-semibold text-title-md ${active ? 'text-on-primary' : 'text-on-surface-variant'}`}
-                    >
-                      {label}
-                    </Text>
+                    {row.id ? (
+                      <FolderIcon index={i - 1} size={40} />
+                    ) : (
+                      <View className="h-10 w-10 items-center justify-center rounded-xl bg-surface-container">
+                        <Icon name="inbox" size={22} dim={false} className="text-on-surface-variant" />
+                      </View>
+                    )}
+                    <View className="min-w-0 flex-1">
+                      <Text className="font-inter-semibold text-[16px] text-on-surface" numberOfLines={1}>{row.title}</Text>
+                      <Text className="font-inter text-[12.5px] text-on-surface-variant">{row.sub}</Text>
+                    </View>
+                    {on ? <Icon name="check-circle" size={24} filled dim={false} className="text-primary" /> : null}
                   </Pressable>
                 );
               })}
-            </View>
+              <Pressable
+                onPress={() => {
+                  setShowFolderPicker(false);
+                  setShowCreateFolder(true);
+                }}
+                accessibilityRole="button"
+                className="h-14 flex-row items-center gap-3 rounded-2xl px-3 active:bg-on-surface/5"
+              >
+                <View className="h-10 w-10 items-center justify-center rounded-xl bg-primary-container">
+                  <Icon name="add" size={22} dim={false} className="text-primary" />
+                </View>
+                <Text className="font-inter-semibold text-[16px] text-primary">New folder</Text>
+              </Pressable>
+            </ScrollView>
           </View>
         </View>
-      </ScrollView>
-
-      <View
-        className="absolute bottom-0 left-0 right-0 overflow-hidden rounded-t-[28px] px-4 pt-4"
-        style={{ paddingBottom: insets.bottom + 16 }}
-      >
-          <GlassBackground radius={28} topOnly />
-        <View className="flex-row items-center gap-4">
-          <Pressable
-            onPress={save}
-            disabled={saving}
-            className={`h-14 flex-1 flex-row items-center justify-center gap-2 rounded-full active:opacity-85 ${saving ? 'bg-primary/50' : 'bg-primary'}`}
-          >
-            <Icon name="save" size={22} className="text-on-primary" />
-            <Text className="font-inter-semibold text-body-lg text-on-primary">Save Document</Text>
-          </Pressable>
-          <Pressable accessibilityLabel="Share"
-            onPress={handleShare}
-            className="h-14 w-14 items-center justify-center rounded-full bg-surface-container-lowest active:opacity-70"
-          >
-            <Icon name="share" size={22} className="text-primary" />
-          </Pressable>
-        </View>
-      </View>
+      </Modal>
 
       <CreateFolderSheet
         visible={showCreateFolder}
@@ -343,3 +316,10 @@ export default function ExportScreen() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  /** Soft drop shadow under glass. */
+  lift: { shadowColor: '#1a3a7a', shadowOpacity: 0.12, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } },
+  saveShadow: { shadowOpacity: 0.35, shadowRadius: 14, shadowOffset: { width: 0, height: 7 }, elevation: 6 },
+  saveRim: { borderRadius: 29, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
+});
