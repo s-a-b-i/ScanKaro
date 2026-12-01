@@ -1,9 +1,9 @@
 import { Alert, Platform } from 'react-native';
 
-import { isNativeDocumentScannerAvailable, scanDocumentsNative } from '../services/nativeDocumentScanner';
 import { DocumentCorners } from './documentFrame';
 import { detectDocumentFromUri } from './documentScan';
 import { toJpeg } from './imageFiles';
+import { captureOnePage } from './pageCapture';
 import { pickScanCamera, pickScanImage } from './scanPicker';
 
 /**
@@ -17,6 +17,8 @@ export type PreparedImport = {
   uri: string;
   /** Detected page edges in `uri`'s pixels, or null when no page was found. */
   corners: DocumentCorners | null;
+  /** The user already set the frame (camera review screen): no Crop step needed. */
+  reviewed?: boolean;
 };
 
 /**
@@ -59,12 +61,15 @@ export async function importFromGallery(onPicked?: () => void): Promise<Prepared
   return prepareGalleryImage(uri);
 }
 
-/** Captures one page with the scanner (or the plain camera when it is unavailable). */
-async function captureOnePage(): Promise<PreparedImport | null> {
-  if (isNativeDocumentScannerAvailable()) {
-    const images = await scanDocumentsNative({ croppedImageQuality: 92, maxNumDocuments: 1 });
-    // The native scanner already crops and straightens.
-    return images?.[0] ? { uri: images[0], corners: null } : null;
+/**
+ * Captures one page with our own camera screen (live outline, then crop and rotate review).
+ * The result is already reviewed: its corners are the user's frame. Web has no camera
+ * screen, so it falls back to the system camera with edge detection.
+ */
+async function capturePage(): Promise<PreparedImport | null> {
+  if (Platform.OS !== 'web') {
+    const page = await captureOnePage();
+    return page ? { ...page, reviewed: true } : null;
   }
   const uri = await pickScanCamera();
   return uri ? prepareGalleryImage(uri) : null;
@@ -85,7 +90,7 @@ export function addPageWithPrompt(): Promise<PreparedImport | null> {
 
   return new Promise((resolve) => {
     Alert.alert('Add Page', 'Choose a source for your scan', [
-      { text: 'Camera', onPress: () => void run(captureOnePage).then(resolve) },
+      { text: 'Camera', onPress: () => void run(capturePage).then(resolve) },
       { text: 'Gallery', onPress: () => void run(importFromGallery).then(resolve) },
       { text: 'Cancel', style: 'cancel', onPress: () => resolve(null) },
     ]);
