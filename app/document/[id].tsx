@@ -1,17 +1,20 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as MediaLibrary from 'expo-media-library';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeColors, useTheme } from '../../constants/theme';
 
 import { CreateFolderSheet, MoveFolderSheet } from '../../components/CreateFolderSheet';
 import { DocumentPages, type DocumentPagesRef } from '../../components/document/DocumentPages';
 import { DocumentViewerToolbar } from '../../components/document/DocumentViewerToolbar';
+import { MoreSheet, type MoreAction, type MoreSection } from '../../components/document/MoreSheet';
+import { ShareSheet } from '../../components/document/ShareSheet';
+import { useToast } from '../../components/Toast';
 import { EditableTitle } from '../../components/EditableTitle';
 import { Appear } from '../../components/motion';
 import { Icon } from '../../components/Icon';
 import { GlassBackground } from '../../components/Glass';
-import { KeyboardAvoid } from '../../components/KeyboardAvoid';
 import { DocumentDetailsSheet } from '../../components/DocumentDetailsSheet';
 import { PasswordSheet } from '../../components/PasswordSheet';
 import { printPages } from '../../utils/print';
@@ -24,7 +27,12 @@ import { useScan } from '../../context/ScanProvider';
 import { getDocumentById } from '../../services';
 import { DocumentItem } from '../../types';
 import { goBackOr } from '../../utils/navigation';
-import { imagesToPdf, PdfFileSize, protectPdf, sharePdf } from '../../utils/pdf';
+import { shareDocx } from '../../utils/docx';
+import { shareLongImage } from '../../utils/longImage';
+import { OCR_LANGUAGES, recognizePages } from '../../utils/ocr';
+import { shareAsExcel, shareAsPptx } from '../../utils/office';
+import { imagesToPdf, protectPdf, sharePdf } from '../../utils/pdf';
+import { PDF_MIME, saveFilesToDevice } from '../../utils/saveToDevice';
 
 
 export default function DocumentViewerScreen() {
@@ -35,16 +43,17 @@ export default function DocumentViewerScreen() {
   const { id, saved } = useLocalSearchParams<{ id: string; saved?: 'new' | 'updated' }>();
   const { folders, moveDocumentToFolder, toggleFavorite, renameDocument, refreshDocuments, createFolder } =
     useApp();
-  const { setDocumentId, setTitle, setFolderId, reset } = useScan();
+  const { setDocumentId, setTitle, setFolderId, reset, addPage } = useScan();
 
   const [document, setDocument] = useState<DocumentItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [activePage, setActivePage] = useState(0);
   const [moveOpen, setMoveOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [renameOpen, setRenameOpen] = useState(false);
-  const [renameText, setRenameText] = useState('');
-  const [sharing, setSharing] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  /** Progress message while a slow job (PDF, Word, gallery…) runs. */
+  const [busyMsg, setBusyMsg] = useState<string | null>(null);
+  const toast = useToast();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const deleteWithUndo = useDeleteWithUndo();
   const [lockOpen, setLockOpen] = useState(false);
@@ -136,61 +145,87 @@ export default function DocumentViewerScreen() {
   };
 
   const handleShare = () => {
-    if (pages.length === 0) return;
-    Alert.alert('Share as PDF', 'Choose the file size.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Smaller file', onPress: () => void sharePdfOfSize('smaller') },
-      { text: 'Standard quality', onPress: () => void sharePdfOfSize('standard') },
-    ]);
+    if (pages.length > 0) setShareOpen(true);
   };
 
-  const sharePdfOfSize = async (size: PdfFileSize) => {
-    setSharing(true);
+  /** Runs a slow job behind the progress overlay; errors are shown with their reason. */
+  const withBusy = async (message: string, job: () => Promise<unknown>, failTitle = 'Could not finish') => {
+    setBusyMsg(message);
     try {
-      // Share the whole document as one PDF (save to Files/Drive, send, print).
-      const pdf = await imagesToPdf(pages, {
-        title: document.title,
-        // Receipts get pages cut to their own shape.
-        pageSize: await pageSizeFor(pages),
-        size,
-        searchable: true,
-      });
-      setSharing(false);
-      await sharePdf(pdf);
+      await job();
     } catch (error) {
-      setSharing(false);
-      Alert.alert('Could not share', error instanceof Error ? error.message : 'Please try again.');
+      Alert.alert(failTitle, error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setBusyMsg(null);
     }
   };
 
   /** Shares the document as a password-protected PDF. */
-  const shareLocked = async (password: string) => {
+  const shareLocked = (password: string) => {
     setLockOpen(false);
-    setSharing(true);
-    try {
-      const pdf = await imagesToPdf(pages, {
-        title: document.title,
-        pageSize: await pageSizeFor(pages),
-        searchable: true,
-      });
-      const locked = await protectPdf(pdf.uri, password, document.title);
-      setSharing(false);
-      await sharePdf(locked);
-    } catch (error) {
-      setSharing(false);
-      Alert.alert('Could not share', error instanceof Error ? error.message : 'Please try again.');
-    }
+    void withBusy(
+      'Locking PDF…',
+      async () => {
+        const pdf = await imagesToPdf(pages, { title: document.title, pageSize: await pageSizeFor(pages), searchable: true });
+        await sharePdf(await protectPdf(pdf.uri, password, document.title));
+      },
+      'Could not share',
+    );
   };
 
-  const printAs = async (perSheet: 1 | 2 | 4) => {
-    setSharing(true);
-    try {
-      await printPages(pages, document.title, perSheet);
-    } catch (error) {
-      Alert.alert('Could not print', error instanceof Error ? error.message : 'Please try again.');
-    } finally {
-      setSharing(false);
-    }
+  const printAs = (perSheet: 1 | 2 | 4) =>
+    void withBusy('Preparing to print…', () => printPages(pages, document.title, perSheet), 'Could not print');
+
+  const toWord = () =>
+    void withBusy(
+      'Reading text…',
+      async () => {
+        const text = document.ocrText?.trim() || (await recognizePages(pages, OCR_LANGUAGES[0]));
+        if (!text.trim()) throw new Error('No text was found in this document.');
+        await shareDocx(text, document.title);
+      },
+      'Could not make the Word file',
+    );
+
+  const savePdfToDevice = () =>
+    void withBusy(
+      'Creating PDF…',
+      async () => {
+        const pdf = await imagesToPdf(pages, { title: document.title, pageSize: await pageSizeFor(pages), searchable: true });
+        const saved = await saveFilesToDevice([{ uri: pdf.uri, name: pdf.name, mimeType: PDF_MIME }]);
+        if (saved) toast.show(`Saved ${pdf.name}`);
+      },
+      'Could not save',
+    );
+
+  const saveToGallery = () =>
+    void withBusy(
+      'Saving to gallery…',
+      async () => {
+        const permission = await MediaLibrary.requestPermissionsAsync(true);
+        if (!permission.granted) throw new Error('Allow ScanKaro to save photos in Settings, then try again.');
+        for (const uri of pages) await MediaLibrary.saveToLibraryAsync(uri);
+        toast.show(pages.length === 1 ? 'Saved to gallery' : `${pages.length} pages saved to gallery`);
+      },
+      'Could not save',
+    );
+
+  /** Opens one page in Enhance (filters, crop, rotate, fingers); Done saves it back over the page. */
+  const editPage = (index: number) => {
+    const uri = pages[index];
+    if (!uri) return;
+    reset();
+    addPage(uri);
+    router.push({ pathname: '/enhance', params: { editDoc: document.id, editPage: String(index) } });
+  };
+
+  /** Erase pen marks: a cleaned copy is saved next to this document. */
+  const cleanCopy = () => {
+    reset();
+    pages.forEach((uri) => addPage(uri));
+    setTitle(`${document.title} (clean)`);
+    if (document.folderId) setFolderId(document.folderId);
+    router.push({ pathname: '/enhance', params: { filter: 'noMarks' } });
   };
 
   const handlePrint = () => {
@@ -209,19 +244,6 @@ export default function DocumentViewerScreen() {
       ],
       { cancelable: true },
     );
-  };
-
-  const openRename = () => {
-    setRenameText(document.title);
-    setRenameOpen(true);
-  };
-
-  const handleRename = async () => {
-    const title = renameText.trim();
-    setRenameOpen(false);
-    if (!title || title === document.title) return;
-    await renameDocument(document.id, title);
-    await reload();
   };
 
   const handleMove = async (folderId: string | null) => {
@@ -244,16 +266,71 @@ export default function DocumentViewerScreen() {
     router.push('/scan');
   };
 
+  const annotate = (tool?: 'sign' | 'erase') =>
+    router.push({ pathname: '/annotate/[id]', params: { id: document.id, page: String(activePage), ...(tool ? { tool } : {}) } });
+
+  // The most used actions, always in reach. Everything else is under More (⋮).
   const toolbarActions = [
     { icon: 'add-a-photo' as const, label: 'Add', onPress: handleAddPage },
-    { icon: 'edit-document' as const, label: 'Edit', onPress: () => router.push(`/manage-pages/${document.id}`) },
-    { icon: 'description' as const, label: 'To Word', onPress: handleOcr },
+    { icon: 'auto-fix-high' as const, label: 'Edit', onPress: () => editPage(activePage) },
+    { icon: 'draw' as const, label: 'Sign', onPress: () => annotate() },
+    { icon: 'description' as const, label: 'To Word', onPress: toWord },
+    { icon: 'auto-awesome-motion' as const, label: 'Pages', onPress: () => router.push(`/manage-pages/${document.id}`) },
+  ];
+
+  const tagsLabel = document.tags.length ? document.tags.slice(0, 2).join(', ') : 'Tags +';
+
+  const moreQuick: MoreAction[] = [
+    { icon: 'auto-fix-high', label: 'Edit page', onPress: () => editPage(activePage) },
+    { icon: 'picture-as-pdf', label: 'Save PDF', onPress: savePdfToDevice },
+    { icon: 'photo-library', label: 'Save to Gallery', onPress: saveToGallery },
+    { icon: 'print', label: 'Print', onPress: handlePrint },
+  ];
+
+  const moreSections: MoreSection[] = [
     {
-      icon: 'draw' as const,
-      label: 'Sign',
-      onPress: () => router.push({ pathname: '/annotate/[id]', params: { id: document.id, page: String(activePage) } }),
+      title: 'Convert',
+      items: [
+        { icon: 'description', label: 'To Word', onPress: toWord },
+        {
+          icon: 'table-chart',
+          label: 'To Excel',
+          onPress: () => void withBusy('Finding tables…', () => shareAsExcel(pages, document.title), 'Could not make the Excel file'),
+        },
+        {
+          icon: 'slideshow',
+          label: 'To PPT',
+          onPress: () => void withBusy('Making slides…', () => shareAsPptx(pages, document.title), 'Could not make the slides'),
+        },
+        {
+          icon: 'view-day',
+          label: 'Long image',
+          onPress: () => void withBusy('Making a long image…', () => shareLongImage(pages, document.title), 'Could not share'),
+        },
+      ],
     },
-    { icon: 'print' as const, label: 'Print', onPress: handlePrint },
+    {
+      title: 'Smart tools',
+      items: [
+        { icon: 'text-snippet', label: 'Extract text', onPress: handleOcr },
+        { icon: 'g-translate', label: 'Translate', onPress: () => router.push({ pathname: '/translate', params: { documentId: document.id } }) },
+        { icon: 'auto-fix-normal', label: 'Smart erase', onPress: () => annotate('erase') },
+        { icon: 'format-color-reset', label: 'Erase pen marks', onPress: cleanCopy },
+      ],
+    },
+    {
+      title: 'Manage',
+      items: [
+        { icon: 'auto-awesome-motion', label: 'Manage pages', onPress: () => router.push(`/manage-pages/${document.id}`) },
+        { icon: 'drive-file-move', label: 'Move', onPress: () => setMoveOpen(true) },
+        { icon: 'lock', label: 'Lock PDF', onPress: () => setLockOpen(true) },
+        {
+          icon: document.favorite ? 'star' : 'star-border',
+          label: document.favorite ? 'Unfavorite' : 'Favorite',
+          onPress: () => void toggleFavorite(document.id).then(reload),
+        },
+      ],
+    },
   ];
 
   const folderName = document.folderId ? (folders.find((f) => f.id === document.folderId)?.title ?? 'Folder') : 'No folder';
@@ -281,11 +358,10 @@ export default function DocumentViewerScreen() {
     }
   };
 
+  /** Full-screen page: zoom, swipe, edit. */
   const openPage = (index: number) => {
-    setView('list');
     setActivePage(index);
-    // The stack mounts on the next frame; then jump to the tapped page.
-    requestAnimationFrame(() => pagesRef.current?.scrollToPage(index));
+    router.push({ pathname: '/page-viewer', params: { id: document.id, page: String(index) } });
   };
 
   return (
@@ -310,15 +386,12 @@ export default function DocumentViewerScreen() {
           <Pressable accessibilityLabel="Share" onPress={handleShare} style={styles.headerIconBtn}>
             <Icon name="share" size={22} className="text-on-surface" />
           </Pressable>
-          <Pressable accessibilityLabel="More options" onPress={() => setMenuOpen(true)} style={styles.headerIconBtn}>
+          <Pressable accessibilityLabel="More options" onPress={() => setMoreOpen(true)} style={styles.headerIconBtn}>
             <Icon name="more-vert" size={22} className="text-on-surface" />
           </Pressable>
         </View>
 
         <View style={styles.metaRow}>
-          <Text style={styles.headerSub} numberOfLines={1}>
-            {document.pages} page{document.pages === 1 ? '' : 's'}
-          </Text>
           <Pressable
             onPress={() => setMoveOpen(true)}
             accessibilityRole="button"
@@ -339,7 +412,7 @@ export default function DocumentViewerScreen() {
           >
             <Icon name="label" size={14} className={document.tags.length ? 'text-primary' : 'text-on-surface-variant'} />
             <Text style={styles.chipText} numberOfLines={1}>
-              {document.tags.length ? document.tags.slice(0, 2).join(', ') : 'Tags +'}
+              {tagsLabel}
             </Text>
           </Pressable>
           {document.expiresAt ? (
@@ -362,6 +435,7 @@ export default function DocumentViewerScreen() {
           bottomInset={Math.max(insets.bottom, 12) + 100}
           onPageInView={setActivePage}
           onOpenPage={openPage}
+          onAdd={handleAddPage}
         />
       ) : (
         <View style={styles.previewEmpty}>
@@ -402,38 +476,28 @@ export default function DocumentViewerScreen() {
         onCreate={(name) => void createAndMove(name)}
       />
 
-      <LoadingOverlay visible={sharing} message="Creating PDF…" />
+      <LoadingOverlay visible={!!busyMsg} message={busyMsg ?? ''} />
 
-      {/* Rename */}
-      <Modal visible={renameOpen} transparent animationType="fade" onRequestClose={() => setRenameOpen(false)}>
-        <KeyboardAvoid inModal className="flex-1 justify-end bg-black/50">
-          <Pressable className="flex-1" onPress={() => setRenameOpen(false)} />
-          <View
-            className="overflow-hidden rounded-t-[32px] px-5 pt-3"
-            style={{ paddingBottom: insets.bottom + 20 }}
-          >
-              <GlassBackground radius={32} variant="sheet" topOnly />
-            <View className="mb-4 h-1 w-10 self-center rounded-full bg-outline-variant" />
-            <Text className="mb-4 font-inter-semibold text-[22px] tracking-[-0.4px] text-on-surface">Rename</Text>
-            <TextInput
-              value={renameText}
-              onChangeText={setRenameText}
-              autoFocus
-              selectTextOnFocus
-              onSubmitEditing={() => void handleRename()}
-              placeholder="Document name"
-              placeholderTextColor={`${colors['on-surface-variant']}99`}
-              className="h-14 rounded-2xl bg-surface-container px-4 font-inter text-[17px] text-on-surface"
-            />
-            <Pressable
-              onPress={() => void handleRename()}
-              className="mt-4 h-14 items-center justify-center rounded-full bg-primary active:opacity-85"
-            >
-              <Text className="font-inter-semibold text-[17px] text-on-primary">Save</Text>
-            </Pressable>
-          </View>
-        </KeyboardAvoid>
-      </Modal>
+      <ShareSheet visible={shareOpen} pages={pages} title={document.title} onClose={() => setShareOpen(false)} />
+
+      <MoreSheet
+        visible={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        thumbUri={pages[0]}
+        title={document.title}
+        onRename={(t) => void renameInline(t)}
+        tagsLabel={tagsLabel}
+        hasTags={document.tags.length > 0}
+        onTags={() => setDetailsOpen(true)}
+        quick={moreQuick}
+        sections={moreSections}
+        onDelete={() =>
+          Alert.alert('Delete this document?', 'You can undo this right after.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Delete', style: 'destructive', onPress: handleDelete },
+          ])
+        }
+      />
 
       <DocumentDetailsSheet
         document={document}
@@ -454,93 +518,6 @@ export default function DocumentViewerScreen() {
         onSubmit={(pw) => void shareLocked(pw)}
       />
 
-      {/* Overflow menu */}
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
-          <View style={[styles.menuSheet, { marginTop: insets.top + 52 }]}>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                setMoveOpen(true);
-              }}
-            >
-              <Icon name="drive-file-move" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Move to Folder</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                openRename();
-              }}
-            >
-              <Icon name="drive-file-rename-outline" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Rename</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                handleOcr();
-              }}
-            >
-              <Icon name="description" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Extract Text</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                setDetailsOpen(true);
-              }}
-            >
-              <Icon name="event" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Tags & Expiry</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                handlePrint();
-              }}
-            >
-              <Icon name="print" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Print</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                setLockOpen(true);
-              }}
-            >
-              <Icon name="lock" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Share with Password</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                void toggleFavorite(document.id).then(reload);
-              }}
-            >
-              <Icon name={document.favorite ? 'star' : 'star-border'} size={22} className="text-primary" />
-              <Text style={styles.menuText}>{document.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.menuRow, styles.menuRowDanger]}
-              onPress={() => {
-                setMenuOpen(false);
-                handleDelete();
-              }}
-            >
-              <Icon name="delete" size={22} className="text-error" />
-              <Text style={[styles.menuText, styles.menuTextDanger]}>Delete Document</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
     </View>
   );
 }
@@ -661,41 +638,5 @@ const makeStyles = (c: ThemeColors) =>
     color: c['on-surface-variant'],
     fontFamily: 'InterTight_400Regular',
     fontSize: 15,
-  },
-  menuBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    alignItems: 'flex-end',
-    paddingRight: 12,
-  },
-  menuSheet: {
-    backgroundColor: c.background,
-    borderRadius: 12,
-    minWidth: 220,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  menuRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c['outline-variant'],
-  },
-  menuRowDanger: {
-    borderBottomWidth: 0,
-  },
-  menuText: {
-    fontFamily: 'InterTight_400Regular',
-    fontSize: 15,
-    color: c['on-surface'],
-  },
-  menuTextDanger: {
-    color: c.error,
   },
 });

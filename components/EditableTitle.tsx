@@ -47,7 +47,9 @@ export function EditableTitle({
 
   if (editing) {
     return (
-      <View className="min-w-0 flex-1" style={{ borderBottomWidth: 2, borderBottomColor: underline }}>
+      <View className="w-full" style={{ borderBottomWidth: 1.5, borderBottomColor: underline }}>
+        {/* No inner padding, and the box is only as tall as the text (it sits in a column,
+            so flex-1 would stretch it to the header's height): the underline hugs the name. */}
         <TextInput
           ref={input}
           value={draft}
@@ -59,8 +61,8 @@ export function EditableTitle({
           maxLength={MAX_TITLE_LENGTH}
           returnKeyType="done"
           accessibilityLabel="File name"
-          className={`py-1 font-inter-semibold text-[17px] ${textClass}`}
-          style={{ textAlign: align }}
+          className={`font-inter-semibold text-[17px] ${textClass}`}
+          style={{ textAlign: align, paddingVertical: 0, paddingHorizontal: 0, includeFontPadding: false, lineHeight: 22 }}
         />
       </View>
     );
@@ -72,7 +74,7 @@ export function EditableTitle({
       accessibilityRole="button"
       accessibilityLabel={`File name: ${value}. Tap to rename.`}
       hitSlop={6}
-      className={`min-w-0 flex-1 flex-row items-center gap-1.5 active:opacity-60 ${align === 'center' ? 'justify-center' : ''}`}
+      className={`w-full flex-row items-center gap-1.5 active:opacity-60 ${align === 'center' ? 'justify-center' : ''}`}
     >
       <Text className={`shrink font-inter-semibold text-[17px] ${textClass}`} numberOfLines={1}>
         {value}

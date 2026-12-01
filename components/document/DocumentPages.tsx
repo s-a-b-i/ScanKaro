@@ -8,6 +8,7 @@ import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState
 import { FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewToken } from 'react-native';
 
 import { ThemeColors, useTheme } from '../../constants/theme';
+import { Icon } from '../Icon';
 
 /** A4 height / width, used until a page's real size is known. */
 const A4 = 1.414;
@@ -20,21 +21,22 @@ type Props = {
   /** Space under the last page (for the floating toolbar). */
   bottomInset: number;
   onPageInView: (index: number) => void;
-  /** Grid: a thumbnail was tapped. */
+  /** A page (or a grid thumbnail) was tapped. */
   onOpenPage: (index: number) => void;
+  /** "Add page" card after the last page. */
+  onAdd?: () => void;
 };
 
 export type DocumentPagesRef = { scrollToPage: (index: number) => void };
 
 export const DocumentPages = forwardRef<DocumentPagesRef, Props>(function DocumentPages(
-  { pages, mode, bottomInset, onPageInView, onOpenPage },
+  { pages, mode, bottomInset, onPageInView, onOpenPage, onAdd },
   ref,
 ) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { width } = useWindowDimensions();
   const list = useRef<FlatList<string>>(null);
-  const [inView, setInView] = useState(0);
   /** height / width of each page, once its image has loaded. */
   const [ratios, setRatios] = useState<Record<string, number>>({});
 
@@ -56,7 +58,6 @@ export const DocumentPages = forwardRef<DocumentPagesRef, Props>(function Docume
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const first = viewableItems.find((v) => v.isViewable && v.index != null);
     if (first?.index != null) {
-      setInView(first.index);
       onPageInViewRef.current(first.index);
     }
   }).current;
@@ -102,10 +103,12 @@ export const DocumentPages = forwardRef<DocumentPagesRef, Props>(function Docume
         initialNumToRender={3}
         windowSize={5}
         renderItem={({ item, index }) => (
-          <View
+          <Pressable
+            onPress={() => onOpenPage(index)}
+            accessibilityRole="button"
+            accessibilityLabel={`Page ${index + 1} of ${pages.length}. Open to zoom and edit.`}
             style={[styles.sheet, { width: pageW, height: heightOf(item) }]}
-            accessible
-            accessibilityLabel={`Page ${index + 1} of ${pages.length}`}
+            className="active:opacity-90"
           >
             <Image
               source={{ uri: item }}
@@ -116,16 +119,29 @@ export const DocumentPages = forwardRef<DocumentPagesRef, Props>(function Docume
                 if (w > 0 && h > 0 && ratios[item] !== h / w) setRatios((r) => ({ ...r, [item]: h / w }));
               }}
             />
-          </View>
+            {/* Which page this is, on the page itself */}
+            <View pointerEvents="none" style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {index + 1}/{pages.length}
+              </Text>
+            </View>
+          </Pressable>
         )}
+        ListFooterComponent={
+          onAdd ? (
+            <Pressable
+              onPress={onAdd}
+              accessibilityRole="button"
+              accessibilityLabel="Add a page"
+              style={[styles.addCard, { width: pageW }]}
+              className="active:opacity-60"
+            >
+              <Icon name="add-a-photo" size={22} color={colors['on-surface-variant']} />
+              <Text style={styles.addText}>Add page</Text>
+            </Pressable>
+          ) : null
+        }
       />
-      {pages.length > 1 ? (
-        <View pointerEvents="none" style={styles.counter}>
-          <Text style={styles.counterText}>
-            {inView + 1}/{pages.length}
-          </Text>
-        </View>
-      ) : null}
     </View>
   );
 });
@@ -142,16 +158,32 @@ const makeStyles = (c: ThemeColors) =>
       shadowOffset: { width: 0, height: 4 },
       elevation: 3,
     },
-    counter: {
+    badge: {
       position: 'absolute',
-      top: SIDE + 8,
-      left: SIDE + 8,
-      paddingHorizontal: 9,
-      paddingVertical: 4,
-      borderRadius: 8,
+      top: 8,
+      left: 8,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: 7,
       backgroundColor: 'rgba(11,20,29,0.62)',
     },
-    counterText: {
+    addCard: {
+      height: 72,
+      borderRadius: 14,
+      borderWidth: 1.5,
+      borderStyle: 'dashed',
+      borderColor: c['outline-variant'],
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 8,
+    },
+    addText: {
+      color: c['on-surface-variant'],
+      fontFamily: 'InterTight_600SemiBold',
+      fontSize: 15,
+    },
+    badgeText: {
       color: '#ffffff',
       fontFamily: 'InterTight_600SemiBold',
       fontSize: 12,
