@@ -1,23 +1,14 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState, useMemo } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Dimensions,
-  Image,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeColors, useTheme } from '../../constants/theme';
 
-import { MoveFolderSheet } from '../../components/CreateFolderSheet';
+import { CreateFolderSheet, MoveFolderSheet } from '../../components/CreateFolderSheet';
+import { DocumentPages, type DocumentPagesRef } from '../../components/document/DocumentPages';
 import { DocumentViewerToolbar } from '../../components/document/DocumentViewerToolbar';
+import { EditableTitle } from '../../components/EditableTitle';
+import { Appear } from '../../components/motion';
 import { Icon } from '../../components/Icon';
 import { GlassBackground } from '../../components/Glass';
 import { KeyboardAvoid } from '../../components/KeyboardAvoid';
@@ -35,15 +26,14 @@ import { DocumentItem } from '../../types';
 import { goBackOr } from '../../utils/navigation';
 import { imagesToPdf, PdfFileSize, protectPdf, sharePdf } from '../../utils/pdf';
 
-const { width: SCREEN_W } = Dimensions.get('window');
 
 export default function DocumentViewerScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { folders, moveDocumentToFolder, toggleFavorite, renameDocument, refreshDocuments } =
+  const { id, saved } = useLocalSearchParams<{ id: string; saved?: 'new' | 'updated' }>();
+  const { folders, moveDocumentToFolder, toggleFavorite, renameDocument, refreshDocuments, createFolder } =
     useApp();
   const { setDocumentId, setTitle, setFolderId, reset } = useScan();
 
@@ -58,6 +48,18 @@ export default function DocumentViewerScreen() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const deleteWithUndo = useDeleteWithUndo();
   const [lockOpen, setLockOpen] = useState(false);
+  const [view, setView] = useState<'list' | 'grid'>('list');
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const pagesRef = useRef<DocumentPagesRef>(null);
+  // Arriving straight from a scan: the document is already saved; a short note says so.
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!saved) return;
+    setSavedNote(saved === 'updated' ? 'Pages saved' : 'Saved');
+    const t = setTimeout(() => setSavedNote(null), 2600);
+    return () => clearTimeout(t);
+  }, [saved]);
 
   const reload = async () => {
     if (!id) return;
@@ -243,94 +245,141 @@ export default function DocumentViewerScreen() {
   };
 
   const toolbarActions = [
-    { icon: 'add-a-photo' as const, label: 'Add page', onPress: handleAddPage },
-    { icon: 'auto-awesome-motion' as const, label: 'Pages', onPress: () => router.push(`/manage-pages/${document.id}`) },
-    { icon: 'picture-as-pdf' as const, label: 'Share PDF', onPress: handleShare, primary: true },
-    { icon: 'text-snippet' as const, label: 'Text', onPress: handleOcr },
+    { icon: 'add-a-photo' as const, label: 'Add', onPress: handleAddPage },
+    { icon: 'edit-document' as const, label: 'Edit', onPress: () => router.push(`/manage-pages/${document.id}`) },
+    { icon: 'description' as const, label: 'To Word', onPress: handleOcr },
     {
       icon: 'draw' as const,
       label: 'Sign',
       onPress: () => router.push({ pathname: '/annotate/[id]', params: { id: document.id, page: String(activePage) } }),
     },
+    { icon: 'print' as const, label: 'Print', onPress: handlePrint },
   ];
+
+  const folderName = document.folderId ? (folders.find((f) => f.id === document.folderId)?.title ?? 'Folder') : 'No folder';
+
+  const createAndMove = async (name: string) => {
+    setCreatingFolder(true);
+    try {
+      const folder = await createFolder(name);
+      setNewFolderOpen(false);
+      await handleMove(folder.id);
+    } catch (error) {
+      Alert.alert('Could not create the folder', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setCreatingFolder(false);
+    }
+  };
+
+  const renameInline = async (title: string) => {
+    if (title === document.title) return;
+    try {
+      await renameDocument(document.id, title);
+      await reload();
+    } catch (error) {
+      Alert.alert('Could not rename', error instanceof Error ? error.message : 'Please try again.');
+    }
+  };
+
+  const openPage = (index: number) => {
+    setView('list');
+    setActivePage(index);
+    // The stack mounts on the next frame; then jump to the tapped page.
+    requestAnimationFrame(() => pagesRef.current?.scrollToPage(index));
+  };
 
   return (
     <View style={styles.root}>
+      {/* Header: name (tap to rename), view toggle, Share, more. Below: pages, folder, tags. */}
       <View style={[styles.header, { paddingTop: insets.top + 4 }]}>
         <GlassBackground radius={28} />
-        <Pressable accessibilityLabel="Back" onPress={() => goBackOr(router, '/(tabs)')} style={styles.headerIconBtn}>
-          <Icon name="arrow-back" size={24} className="text-on-surface" />
-        </Pressable>
-
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {document.title}
-          </Text>
-          <Text style={styles.headerSub} numberOfLines={1}>
-            {document.pages} Page{document.pages === 1 ? '' : 's'}
-            {document.expiresAt ? (
-              <Text style={daysUntil(document.expiresAt) <= 30 ? styles.expiringSoon : undefined}>
-                {'  ·  '}
-                {expiryLabel(document.expiresAt)}
-              </Text>
-            ) : null}
-          </Text>
-        </View>
-
-        <View style={styles.headerRight}>
+        <View style={styles.headerRow}>
+          <Pressable accessibilityLabel="Back" onPress={() => goBackOr(router, '/(tabs)')} style={styles.headerIconBtn}>
+            <Icon name="arrow-back" size={24} className="text-on-surface" />
+          </Pressable>
+          <View style={styles.headerCenter}>
+            <EditableTitle value={document.title} onChange={(t) => void renameInline(t)} />
+          </View>
           <Pressable
-            onPress={() => setDetailsOpen(true)}
-            accessibilityLabel="Tags and expiry date"
-            style={styles.tagBtn}
+            accessibilityLabel={view === 'list' ? 'Show all pages as a grid' : 'Show pages one under another'}
+            onPress={() => setView((v) => (v === 'list' ? 'grid' : 'list'))}
+            style={styles.headerIconBtn}
           >
-            <Icon name="label" size={16} className={document.tags.length ? 'text-primary' : 'text-on-surface-variant'} />
-            <Text style={styles.tagText} numberOfLines={1}>
-              {document.tags.length ? document.tags.slice(0, 2).join(', ') : 'Tag +'}
-            </Text>
+            <Icon name={view === 'list' ? 'grid-view' : 'view-agenda'} size={22} className="text-on-surface" />
+          </Pressable>
+          <Pressable accessibilityLabel="Share" onPress={handleShare} style={styles.headerIconBtn}>
+            <Icon name="share" size={22} className="text-on-surface" />
           </Pressable>
           <Pressable accessibilityLabel="More options" onPress={() => setMenuOpen(true)} style={styles.headerIconBtn}>
             <Icon name="more-vert" size={22} className="text-on-surface" />
           </Pressable>
         </View>
+
+        <View style={styles.metaRow}>
+          <Text style={styles.headerSub} numberOfLines={1}>
+            {document.pages} page{document.pages === 1 ? '' : 's'}
+          </Text>
+          <Pressable
+            onPress={() => setMoveOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Folder: ${folderName}. Tap to move.`}
+            style={styles.chip}
+          >
+            <Icon name="folder" size={14} className="text-on-surface-variant" />
+            <Text style={styles.chipText} numberOfLines={1}>
+              {folderName}
+            </Text>
+            <Icon name="expand-more" size={14} className="text-on-surface-variant" />
+          </Pressable>
+          <Pressable
+            onPress={() => setDetailsOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Tags and expiry date"
+            style={styles.chip}
+          >
+            <Icon name="label" size={14} className={document.tags.length ? 'text-primary' : 'text-on-surface-variant'} />
+            <Text style={styles.chipText} numberOfLines={1}>
+              {document.tags.length ? document.tags.slice(0, 2).join(', ') : 'Tags +'}
+            </Text>
+          </Pressable>
+          {document.expiresAt ? (
+            <Text
+              style={[styles.headerSub, daysUntil(document.expiresAt) <= 30 && styles.expiringSoon]}
+              numberOfLines={1}
+            >
+              {expiryLabel(document.expiresAt)}
+            </Text>
+          ) : null}
+        </View>
       </View>
 
-      {/* Page thumbnails */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.thumbRow}
-        style={styles.thumbStrip}
-      >
-        {pages.map((page, index) => (
-          <Pressable key={`${page}-${index}`} onPress={() => setActivePage(index)} style={styles.thumbItem}>
-            <View style={[styles.thumbFrame, activePage === index && styles.thumbFrameActive]}>
-              <Image source={{ uri: page }} style={styles.thumbImage} resizeMode="cover" />
-            </View>
-            <Text style={[styles.thumbNum, activePage === index && styles.thumbNumActive]}>{index + 1}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-
-      {/* Main preview */}
-      <ScrollView
-        style={styles.previewScroll}
-        contentContainerStyle={styles.previewContent}
-        maximumZoomScale={3}
-        minimumZoomScale={1}
-        showsVerticalScrollIndicator={false}
-      >
-        {pages[activePage] ? (
-          <View style={styles.pageCard}>
-            <Image
-              source={{ uri: pages[activePage] }}
-              style={styles.pageImage}
-              resizeMode="contain"
-            />
-          </View>
-        ) : (
+      {/* Pages, as the PDF will look */}
+      {pages.length ? (
+        <DocumentPages
+          ref={pagesRef}
+          pages={pages}
+          mode={view}
+          bottomInset={Math.max(insets.bottom, 12) + 100}
+          onPageInView={setActivePage}
+          onOpenPage={openPage}
+        />
+      ) : (
+        <View style={styles.previewEmpty}>
           <Text style={styles.emptyPreview}>No preview available</Text>
-        )}
-      </ScrollView>
+        </View>
+      )}
+
+      {/* Saved by itself after scanning: say so once, briefly. */}
+      {savedNote ? (
+        <Appear from="fade" duration={200} style={styles.savedWrap} pointerEvents="none">
+          <View style={styles.savedPill}>
+            <Icon name="check-circle" size={16} dim={false} color="#34C759" />
+            <Text style={styles.savedText} numberOfLines={1}>
+              {savedNote}
+            </Text>
+          </View>
+        </Appear>
+      ) : null}
 
       <DocumentViewerToolbar actions={toolbarActions} />
 
@@ -340,6 +389,17 @@ export default function DocumentViewerScreen() {
         selectedId={document.folderId}
         onClose={() => setMoveOpen(false)}
         onSelect={handleMove}
+        onNewFolder={() => {
+          setMoveOpen(false);
+          setNewFolderOpen(true);
+        }}
+      />
+
+      <CreateFolderSheet
+        visible={newFolderOpen}
+        loading={creatingFolder}
+        onClose={() => setNewFolderOpen(false)}
+        onCreate={(name) => void createAndMove(name)}
       />
 
       <LoadingOverlay visible={sharing} message="Creating PDF…" />
@@ -515,14 +575,16 @@ const makeStyles = (c: ThemeColors) =>
     fontSize: 15,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingBottom: 10,
     // Glass header: rounded bottom corners, glass background added in the view.
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
     overflow: 'hidden',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   headerIconBtn: {
     width: 44,
@@ -532,112 +594,68 @@ const makeStyles = (c: ThemeColors) =>
   },
   headerCenter: {
     flex: 1,
+    minWidth: 0,
     paddingHorizontal: 4,
   },
-  headerTitle: {
-    color: c['on-surface'],
-    fontFamily: 'InterTight_600SemiBold',
-    fontSize: 16,
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingLeft: 48,
+    paddingRight: 8,
+    marginTop: 2,
   },
   headerSub: {
     color: c['on-surface-variant'],
     fontFamily: 'InterTight_400Regular',
     fontSize: 12,
-    marginTop: 2,
   },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  tagBtn: {
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     backgroundColor: 'rgba(127,127,127,0.14)',
-    paddingHorizontal: 12,
-    minHeight: 36,
-    borderRadius: 18,
-    marginRight: 2,
-    maxWidth: 130,
+    paddingHorizontal: 10,
+    height: 28,
+    borderRadius: 14,
+    maxWidth: 150,
+  },
+  chipText: {
+    flexShrink: 1,
+    color: c['on-surface-variant'],
+    fontFamily: 'InterTight_500Medium',
+    fontSize: 12,
   },
   expiringSoon: {
     color: '#c81e1e',
     fontFamily: 'InterTight_600SemiBold',
   },
-  tagText: {
-    color: c['on-surface-variant'],
-    fontFamily: 'InterTight_500Medium',
-    fontSize: 12,
-  },
-  thumbStrip: {
-    maxHeight: 96,
-    backgroundColor: c['surface-container-lowest'],
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c['outline-variant'],
-  },
-  thumbRow: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 10,
-  },
-  thumbItem: {
-    alignItems: 'center',
-  },
-  thumbFrame: {
-    width: 48,
-    height: 64,
-    borderRadius: 4,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'transparent',
-    backgroundColor: c['surface-container'],
-  },
-  thumbFrameActive: {
-    borderColor: c.primary,
-  },
-  thumbImage: {
-    width: '100%',
-    height: '100%',
-  },
-  thumbNum: {
-    marginTop: 4,
-    fontFamily: 'InterTight_400Regular',
-    fontSize: 11,
-    color: c['on-surface-variant'],
-  },
-  thumbNumActive: {
-    color: c.primary,
-    fontFamily: 'InterTight_600SemiBold',
-  },
-  previewScroll: {
+  previewEmpty: {
     flex: 1,
-    backgroundColor: c.background,
-  },
-  previewContent: {
-    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 140,
   },
-  pageCard: {
-    width: SCREEN_W - 32,
-    minHeight: SCREEN_W * 1.25,
-    backgroundColor: c['surface-container-lowest'],
-    borderRadius: 4,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+  savedWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 120,
+    alignItems: 'center',
   },
-  pageImage: {
-    width: '100%',
-    height: '100%',
-    minHeight: SCREEN_W * 1.25,
+  savedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(11,20,29,0.86)',
+  },
+  savedText: {
+    color: '#ffffff',
+    fontFamily: 'InterTight_600SemiBold',
+    fontSize: 13,
   },
   emptyPreview: {
     color: c['on-surface-variant'],
