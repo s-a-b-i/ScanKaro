@@ -41,3 +41,6 @@ yarn-error.*
 backend/node_modules/
 backend/dist/
 backend/.env
+
+# Native build output of the app's own Expo modules
+modules/*/android/build/

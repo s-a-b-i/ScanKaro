@@ -1,6 +1,7 @@
 import { ImageManipulator } from 'expo-image-manipulator';
 import { Image } from 'react-native';
 
+import * as nativePageDetector from '../modules/page-detector';
 import { DocumentCorners } from './documentFrame';
 import { detectPageCornersFromImage } from './opencvDocumentScan';
 import { detectPageQuad } from './pageDetector';
@@ -48,14 +49,29 @@ export async function getImageSizeFromUri(uri: string): Promise<{ width: number;
  */
 export async function detectDocumentFromUri(uri: string): Promise<DocumentDetectionResult | null> {
   try {
+    // Same detector as the live camera outline, so the crop frame starts where the outline
+    // was. Native (Kotlin) when the build has it: corners come back normalized (0..1).
+    let nativeLooked = false;
+    if (nativePageDetector.isAvailable) {
+      try {
+        const quad = await nativePageDetector.detectInFile(uri, DETECT_MAX_SIDE);
+        nativeLooked = true;
+        if (quad) {
+          const [tl, tr, br, bl] = quad.points;
+          return { corners: { topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl }, imageWidth: 1, imageHeight: 1 };
+        }
+      } catch {
+        // The file could not be read natively: the JS detector below tries it.
+      }
+    }
     const image = await readSmallPixels(uri, DETECT_MAX_SIDE);
-    // Same detector as the live camera outline (utils/pageDetector.ts), so the crop frame
-    // starts where the outline was. The older colour / edge detectors are the fallback.
+    // JS copy of the same detector; the older colour / edge detectors are the fallback.
     const gray = new Uint8Array(image.width * image.height);
     for (let i = 0; i < gray.length; i++) {
       gray[i] = (0.299 * image.data[i * 4] + 0.587 * image.data[i * 4 + 1] + 0.114 * image.data[i * 4 + 2]) | 0;
     }
-    const found = detectPageQuad(gray, image.width, image.height);
+    // The native detector already looked (same algorithm): don't run it a second time.
+    const found = nativeLooked ? null : detectPageQuad(gray, image.width, image.height);
     const px = (p: { x: number; y: number }) => ({ x: p.x * image.width, y: p.y * image.height });
     const corners: DocumentCorners | null = found
       ? { topLeft: px(found.points[0]), topRight: px(found.points[1]), bottomRight: px(found.points[2]), bottomLeft: px(found.points[3]) }
