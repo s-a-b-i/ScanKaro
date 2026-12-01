@@ -9,6 +9,7 @@ import { GlassBackground } from '../components/Glass';
 import { CropFrameEditor, CropFrameEditorRef } from '../components/scan/CropFrameEditor';
 import { useScan } from '../context/ScanProvider';
 import { cropDocumentFromUri } from '../utils/documentScan';
+import type { DocumentCorners } from '../utils/documentFrame';
 import { rotateCorners, rotateJpeg } from '../utils/imageFiles';
 import { goBackOr } from '../utils/navigation';
 
@@ -41,26 +42,46 @@ function ToolButton({
 export default function CropScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { currentPageUri, currentPageCorners, currentPageSource, pageCorners, pageCount, activeIndex, updatePage } = useScan();
-  // A page cropped before reopens on its full original photo, frame where it was left.
-  const sourceUri = currentPageSource?.uri ?? currentPageUri;
-  const startCorners = currentPageSource ? currentPageSource.corners : currentPageCorners;
-  // Detected page edges of the photo (for Auto).
-  const detected = (sourceUri ? pageCorners[sourceUri] : null) ?? (currentPageSource ? null : currentPageCorners);
+  const { currentPageUri, currentPageCorners, currentPageSource, pageCount, activeIndex, updatePage } = useScan();
   // from=enhance: return to that Enhance. filter: the scan mode's filter (e.g. gray for receipts).
   const { from, filter } = useLocalSearchParams<{ from?: string; filter?: string }>();
 
   const cropRef = useRef<CropFrameEditorRef>(null);
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
-  const [busy, setBusy] = useState<null | 'crop' | 'rotate'>(null);
-  // "auto" = frame on the detected page, "all" = frame on the whole image.
-  const [mode, setMode] = useState<'auto' | 'all'>(startCorners ? 'auto' : 'all');
+  const [busy, setBusy] = useState<null | 'prepare' | 'crop' | 'rotate'>(null);
+  /** The full photo is on screen (Original): Next crops from the photo again. */
+  const [original, setOriginal] = useState(false);
+  /** Where the frame starts on the image shown; null = the whole image. */
+  const [startFrame, setStartFrame] = useState<DocumentCorners | null>(null);
 
+  // Only the auto-cropped page is shown: a page that still has found edges (not cut out
+  // yet) is cropped to them first, then the frame starts on the whole cropped page and
+  // further cropping happens inside it.
   useEffect(() => {
-    setMode(startCorners ? 'auto' : 'all');
-  }, [sourceUri, startCorners]);
+    if (!currentPageUri || !currentPageCorners || original) return;
+    let cancelled = false;
+    setBusy('prepare');
+    void (async () => {
+      try {
+        await nextFrame();
+        const cropped = await cropDocumentFromUri(currentPageUri, currentPageCorners);
+        if (cancelled) return;
+        // Keep the photo and frame, so Original can bring the whole photo back.
+        setStartFrame(null);
+        updatePage(activeIndex, cropped, null, { uri: currentPageUri, corners: currentPageCorners });
+      } catch (error) {
+        if (!cancelled) Alert.alert('Crop failed', error instanceof Error ? error.message : 'Could not straighten this page.');
+      } finally {
+        if (!cancelled) setBusy(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPageUri, currentPageCorners, activeIndex]);
 
-  if (!currentPageUri || !sourceUri) {
+  if (!currentPageUri) {
     return (
       <View className="flex-1 items-center justify-center px-8" style={{ backgroundColor: EDITOR_BG }}>
         <Text className="mb-4 text-center font-inter text-body-lg text-white/70">
@@ -73,14 +94,13 @@ export default function CropScreen() {
     );
   }
 
-  const toggleFrame = () => {
-    if (mode === 'auto') {
-      cropRef.current?.setFrame(null);
-      setMode('all');
-    } else if (detected ?? startCorners) {
-      cropRef.current?.setFrame(detected ?? startCorners);
-      setMode('auto');
-    }
+  /** Whole photo back (the auto-crop cut off part of the page). */
+  const showOriginal = () => {
+    if (busy || !currentPageSource) return;
+    setOriginal(true);
+    // Frame on the old auto-crop, ready to be widened.
+    setStartFrame(currentPageSource.corners);
+    updatePage(activeIndex, currentPageSource.uri, null, null);
   };
 
   const rotate = async (degrees: 90 | -90) => {
@@ -89,11 +109,12 @@ export default function CropScreen() {
     try {
       // Keep the user's current frame through the rotation.
       const frame = cropRef.current?.isFullPage() ? null : cropRef.current?.getImageCorners();
-      const rotated = await rotateJpeg(sourceUri, degrees);
-      // The source was rotated, so its width is the new height and vice versa.
+      const rotated = await rotateJpeg(currentPageUri, degrees);
+      // The image was rotated, so its width is the new height and vice versa.
       const corners = frame ? rotateCorners(frame, rotated.height, rotated.width, degrees) : null;
-      // The rotated photo is the page again (not cropped yet).
-      updatePage(activeIndex, rotated.uri, corners, null);
+      setStartFrame(corners);
+      // Turning the cropped page keeps the photo it came from (for Original).
+      updatePage(activeIndex, rotated.uri, null, original ? null : currentPageSource);
     } catch (error) {
       Alert.alert('Rotate failed', error instanceof Error ? error.message : 'Could not rotate this page.');
     } finally {
@@ -106,16 +127,17 @@ export default function CropScreen() {
     setBusy('crop');
     try {
       await nextFrame();
-      // Frame on the whole image: nothing to crop (scanner pages are already straightened).
+      // Frame still on the whole (already cropped) page: nothing more to cut.
       const corners = cropRef.current?.isFullPage() ? null : cropRef.current?.getImageCorners();
       if (corners) {
-        // Always crop from the original photo, and remember it for the next visit.
-        const croppedUri = await cropDocumentFromUri(sourceUri, corners);
-        updatePage(activeIndex, croppedUri, null, { uri: sourceUri, corners });
-      } else if (currentPageSource) {
-        // Frame back on the whole photo: the page is the uncropped original again.
-        updatePage(activeIndex, sourceUri, null, null);
+        const croppedUri = await cropDocumentFromUri(currentPageUri, corners);
+        // From the full photo, that photo becomes the page's original; a further crop of an
+        // already cropped page keeps the photo it came from.
+        const source = original ? { uri: currentPageUri, corners } : currentPageSource;
+        updatePage(activeIndex, croppedUri, null, source);
       }
+      setOriginal(false);
+      setStartFrame(null);
       if (from === 'enhance' && router.canGoBack()) {
         // Back to the same Enhance: keeps its filter and the originals it can restore.
         router.back();
@@ -167,17 +189,23 @@ export default function CropScreen() {
 
       {/* Side margin keeps corner handles out of Android's edge-swipe Back zone. */}
       <View className="flex-1 py-4" style={{ paddingHorizontal: 30 }}>
+        {/* A new image (cropped, turned, Original) starts a fresh frame. */}
         <CropFrameEditor
+          key={currentPageUri}
           ref={cropRef}
-          imageUri={sourceUri}
-          initialImageCorners={startCorners}
+          imageUri={currentPageUri}
+          initialImageCorners={busy === 'prepare' ? currentPageCorners : startFrame}
           onHistoryChange={setHistory}
-          processing={busy === 'crop'}
+          processing={busy === 'crop' || busy === 'prepare'}
         />
       </View>
 
       <Text className="pb-3 text-center font-inter text-label-md text-white/50">
-        {busy === 'crop' ? 'Straightening page…' : 'Drag a corner or side onto the page edge'}
+        {busy === 'crop' || busy === 'prepare'
+          ? 'Straightening page…'
+          : original
+            ? 'Whole photo: drag the frame onto the page'
+            : 'Drag a corner or side to crop more'}
       </Text>
 
       <View
@@ -187,12 +215,7 @@ export default function CropScreen() {
         <GlassBackground radius={36} variant="media" />
         <ToolButton icon="rotate-left" label="Left" onPress={() => void rotate(-90)} disabled={!!busy} />
         <ToolButton icon="rotate-right" label="Right" onPress={() => void rotate(90)} disabled={!!busy} />
-        <ToolButton
-          icon={mode === 'auto' ? 'fullscreen' : 'crop-free'}
-          label={mode === 'auto' ? 'All' : 'Auto'}
-          onPress={toggleFrame}
-          disabled={!!busy || (mode === 'all' && !(detected ?? startCorners))}
-        />
+        <ToolButton icon="photo" label="Original" onPress={showOriginal} disabled={!!busy || original || !currentPageSource} />
         <SkyButton label="Next" icon="arrow-forward" onPress={() => void handleNext()} disabled={!!busy} />
       </View>
     </View>
