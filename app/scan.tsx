@@ -43,10 +43,21 @@ export default function ScanScreen() {
   const { pageCount, pages, setFolderId, addPage, discard } = useScan();
 
   const [mode, setMode] = useState<ScanMode>(() =>
-    modeParam && (SCAN_MODES as readonly string[]).includes(modeParam) ? (modeParam as ScanMode) : 'single',
+    // "auto" (older links) is now Batch with Auto capture on.
+    modeParam === 'auto'
+      ? 'batch'
+      : modeParam && (SCAN_MODES as readonly string[]).includes(modeParam)
+        ? (modeParam as ScanMode)
+        : 'single',
   );
   /** Keeps shooting: each page is cropped to its found edges and counted; Done opens Enhance. */
-  const batchMode = mode === 'batch' || mode === 'auto';
+  const batchMode = mode === 'batch';
+  /**
+   * Auto capture (like Google's scanner): once the found page holds still, the photo is
+   * taken by itself. On by default; the Auto capture / Manual switch turns it off.
+   */
+  const [autoCapture, setAutoCapture] = useState(true);
+  const autoOn = autoCapture && AUTO_CAPTURE_MODES.includes(mode);
   const [importing, setImporting] = useState(false);
   const [busyMessage, setBusyMessage] = useState('Finding page edges…');
 
@@ -177,7 +188,7 @@ export default function ScanScreen() {
       return;
     }
 
-    // Crop screen opens with the frame already on the page; Next crops and straightens.
+    // Crop opens zoomed onto the found page, with the frame on it; Next crops and straightens.
     addPage(page.uri, page.corners);
     // Receipts keep their Gray filter after the crop step.
     router.push(mode === 'receipt' ? { pathname: '/crop', params: { filter: 'gray' } } : '/crop');
@@ -507,7 +518,7 @@ export default function ScanScreen() {
       const oy = (H - quad.frameH * s) / 2;
       const pts = quad.points.map((p) => ({ x: p.x * quad.frameW * s + ox, y: p.y * quad.frameH * s + oy }));
       setLivePoints(pts);
-      if (mode !== 'auto') return;
+      if (!autoOn) return;
 
       const now = Date.now();
       const moved = (a: { x: number; y: number }[] | null, b: { x: number; y: number }[]) =>
@@ -531,7 +542,7 @@ export default function ScanScreen() {
         });
       }
     },
-    [H, W, autoProgress, mode],
+    [H, W, autoProgress, autoOn],
   );
 
   // Selected mode stays centred in the strip.
@@ -574,7 +585,16 @@ export default function ScanScreen() {
 
   const subs = group.subs;
   const groups = GROUPS;
-  const hint = mode === 'id' ? (idFront ? 'Now the back of the card' : 'Point at the front of the card') : MODE_HINT[mode];
+  const hint =
+    mode === 'id'
+      ? idFront
+        ? 'Now the back of the card'
+        : 'Point at the front of the card'
+      : autoOn && (mode === 'single' || mode === 'batch')
+        ? mode === 'batch'
+          ? 'Hold steady on each page, then tap Done'
+          : 'Hold steady: the page is taken by itself'
+        : MODE_HINT[mode];
   const canUseCamera = !!permission?.granted;
   const batchCount = batchMode ? pageCount : 0;
   const flashInfo = FLASH[flash];
@@ -797,13 +817,18 @@ export default function ScanScreen() {
                 })}
               </ScrollView>
             </Appear>
-          ) : subs.length > 1 ? (
-            <Appear key={group.key} from="fade" duration={200}>
-              <SegmentedSwitch
-                options={subs}
-                value={mode}
-                onChange={(m) => selectMode(m)}
-              />
+          ) : subs.length > 1 || AUTO_CAPTURE_MODES.includes(mode) ? (
+            <Appear key={group.key} from="fade" duration={200} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {subs.length > 1 ? <SegmentedSwitch options={subs} value={mode} onChange={(m) => selectMode(m)} /> : null}
+              {AUTO_CAPTURE_MODES.includes(mode) ? (
+                <AutoCaptureSwitch
+                  on={autoCapture}
+                  onChange={(on) => {
+                    setAutoCapture(on);
+                    autoProgress.set(0);
+                  }}
+                />
+              ) : null}
             </Appear>
           ) : null}
         </View>
@@ -866,14 +891,14 @@ export default function ScanScreen() {
               onPress={() => void capture()}
               disabled={!canUseCamera}
               accessibilityRole="button"
-              accessibilityLabel={mode === 'auto' ? 'Take photo now (Auto also captures by itself)' : mode === 'id' && idFront ? 'Take the back side' : 'Take photo'}
+              accessibilityLabel={autoOn ? 'Take photo now (Auto capture also takes it by itself)' : mode === 'id' && idFront ? 'Take the back side' : 'Take photo'}
               scale={0.9}
               style={[styles.shutterRing, !canUseCamera && { opacity: 0.4 }]}
             >
               <View style={styles.shutterInner}>
                 {capturing ? (
                   <ActivityIndicator color="#1F84CB" />
-                ) : mode === 'auto' ? (
+                ) : autoOn ? (
                   <Icon name="auto-awesome" size={26} dim={false} className="text-primary" />
                 ) : null}
               </View>
@@ -949,8 +974,6 @@ type Group = { key: string; label: string; subs: { mode: ScanMode; label: string
 
 /** Main modes along the bottom; sub-options appear above the shutter. */
 const GROUPS: Group[] = [
-  /** Finds the page live and captures it by itself once it holds still. */
-  { key: 'auto', label: 'Auto', subs: [{ mode: 'auto', label: 'Auto', icon: 'auto-awesome' }] },
   {
     key: 'docs',
     label: 'Docs',
@@ -1024,6 +1047,37 @@ const MODE_HINT: Record<ScanMode, string> = {
   timestamp: 'Date and time go on each page',
   idphoto: 'Head inside the outline, shoulders in view',
 };
+
+/** Modes that show a live page outline, so Auto capture can take the photo by itself. */
+const AUTO_CAPTURE_MODES: ScanMode[] = ['single', 'batch', 'id', 'passport', 'card', 'receipt', 'book', 'whiteboard', 'slides', 'timestamp'];
+
+/** Auto capture on / off, the way Google's scanner offers it. */
+function AutoCaptureSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <Pressable
+      onPress={() => onChange(!on)}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel="Auto capture"
+      accessibilityHint={on ? 'The photo is taken by itself when the page holds still' : 'Tap the shutter to take the photo'}
+      className="active:opacity-80"
+      style={{
+        height: 42,
+        paddingHorizontal: 14,
+        borderRadius: 999,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: on ? '#FFFFFF' : 'rgba(255,255,255,0.14)',
+      }}
+    >
+      <Icon name={on ? 'auto-awesome' : 'touch-app'} size={15} dim={false} color={on ? '#1F84CB' : '#FFFFFF'} />
+      <Text className="font-inter-semibold text-[13px]" style={{ color: on ? '#10233A' : 'rgba(255,255,255,0.9)' }}>
+        {on ? 'Auto capture' : 'Manual'}
+      </Text>
+    </Pressable>
+  );
+}
 
 /** Connected options with a white pill that slides to the selected one. */
 function SegmentedSwitch({

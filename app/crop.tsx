@@ -9,6 +9,7 @@ import { GlassBackground } from '../components/Glass';
 import { CropFrameEditor, CropFrameEditorRef } from '../components/scan/CropFrameEditor';
 import { useScan } from '../context/ScanProvider';
 import { cropDocumentFromUri } from '../utils/documentScan';
+import type { DocumentCorners } from '../utils/documentFrame';
 import { rotateCorners, rotateJpeg } from '../utils/imageFiles';
 import { goBackOr } from '../utils/navigation';
 
@@ -41,26 +42,33 @@ function ToolButton({
 export default function CropScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { currentPageUri, currentPageCorners, currentPageSource, pageCorners, pageCount, activeIndex, updatePage } = useScan();
-  // A page cropped before reopens on its full original photo, frame where it was left.
-  const sourceUri = currentPageSource?.uri ?? currentPageUri;
-  const startCorners = currentPageSource ? currentPageSource.corners : currentPageCorners;
-  // Detected page edges of the photo (for Auto).
-  const detected = (sourceUri ? pageCorners[sourceUri] : null) ?? (currentPageSource ? null : currentPageCorners);
+  const { currentPageUri, currentPageCorners, currentPageSource, pageCount, activeIndex, updatePage } = useScan();
   // from=enhance: return to that Enhance. filter: the scan mode's filter (e.g. gray for receipts).
   const { from, filter } = useLocalSearchParams<{ from?: string; filter?: string }>();
 
   const cropRef = useRef<CropFrameEditorRef>(null);
   const [history, setHistory] = useState({ canUndo: false, canRedo: false });
   const [busy, setBusy] = useState<null | 'crop' | 'rotate'>(null);
-  // "auto" = frame on the detected page, "all" = frame on the whole image.
-  const [mode, setMode] = useState<'auto' | 'all'>(startCorners ? 'auto' : 'all');
-
+  // Always edit the original photo: an already cut-out page reopens on the photo it came
+  // from, with the frame where it was. The editor opens zoomed onto that frame, and the
+  // frame can be pulled out past it into the rest of the photo.
+  const photoOfPage = (): { uri: string; frame: DocumentCorners | null } | null => {
+    if (!currentPageUri) return null;
+    return currentPageSource
+      ? { uri: currentPageSource.uri, frame: currentPageSource.corners }
+      : { uri: currentPageUri, frame: currentPageCorners ?? null };
+  };
+  const [photo, setPhoto] = useState(photoOfPage);
+  const shownIndex = useRef(activeIndex);
   useEffect(() => {
-    setMode(startCorners ? 'auto' : 'all');
-  }, [sourceUri, startCorners]);
+    // Another page opened (our own updates to this page must not reset the editor).
+    if (shownIndex.current === activeIndex && photo) return;
+    shownIndex.current = activeIndex;
+    setPhoto(photoOfPage());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeIndex, currentPageUri]);
 
-  if (!currentPageUri || !sourceUri) {
+  if (!currentPageUri || !photo) {
     return (
       <View className="flex-1 items-center justify-center px-8" style={{ backgroundColor: EDITOR_BG }}>
         <Text className="mb-4 text-center font-inter text-body-lg text-white/70">
@@ -73,27 +81,15 @@ export default function CropScreen() {
     );
   }
 
-  const toggleFrame = () => {
-    if (mode === 'auto') {
-      cropRef.current?.setFrame(null);
-      setMode('all');
-    } else if (detected ?? startCorners) {
-      cropRef.current?.setFrame(detected ?? startCorners);
-      setMode('auto');
-    }
-  };
-
   const rotate = async (degrees: 90 | -90) => {
     if (busy) return;
     setBusy('rotate');
     try {
-      // Keep the user's current frame through the rotation.
-      const frame = cropRef.current?.isFullPage() ? null : cropRef.current?.getImageCorners();
-      const rotated = await rotateJpeg(sourceUri, degrees);
-      // The source was rotated, so its width is the new height and vice versa.
-      const corners = frame ? rotateCorners(frame, rotated.height, rotated.width, degrees) : null;
-      // The rotated photo is the page again (not cropped yet).
-      updatePage(activeIndex, rotated.uri, corners, null);
+      // Turn the photo and keep the user's current frame on the same part of it.
+      const frame = cropRef.current?.isFullPage() ? null : cropRef.current?.getImageCorners() ?? null;
+      const rotated = await rotateJpeg(photo.uri, degrees);
+      // The image was rotated, so its width is the new height and vice versa.
+      setPhoto({ uri: rotated.uri, frame: frame ? rotateCorners(frame, rotated.height, rotated.width, degrees) : null });
     } catch (error) {
       Alert.alert('Rotate failed', error instanceof Error ? error.message : 'Could not rotate this page.');
     } finally {
@@ -106,15 +102,14 @@ export default function CropScreen() {
     setBusy('crop');
     try {
       await nextFrame();
-      // Frame on the whole image: nothing to crop (scanner pages are already straightened).
       const corners = cropRef.current?.isFullPage() ? null : cropRef.current?.getImageCorners();
       if (corners) {
-        // Always crop from the original photo, and remember it for the next visit.
-        const croppedUri = await cropDocumentFromUri(sourceUri, corners);
-        updatePage(activeIndex, croppedUri, null, { uri: sourceUri, corners });
-      } else if (currentPageSource) {
-        // Frame back on the whole photo: the page is the uncropped original again.
-        updatePage(activeIndex, sourceUri, null, null);
+        // The photo and frame stay with the page, so Crop reopens on them.
+        const croppedUri = await cropDocumentFromUri(photo.uri, corners);
+        updatePage(activeIndex, croppedUri, null, { uri: photo.uri, corners });
+      } else if (photo.uri !== currentPageUri || currentPageSource || currentPageCorners) {
+        // Frame on the whole photo: the page is the whole photo.
+        updatePage(activeIndex, photo.uri, null, null);
       }
       if (from === 'enhance' && router.canGoBack()) {
         // Back to the same Enhance: keeps its filter and the originals it can restore.
@@ -167,17 +162,19 @@ export default function CropScreen() {
 
       {/* Side margin keeps corner handles out of Android's edge-swipe Back zone. */}
       <View className="flex-1 py-4" style={{ paddingHorizontal: 30 }}>
+        {/* A new photo (turned) starts a fresh editor, zoomed onto its frame. */}
         <CropFrameEditor
+          key={photo.uri}
           ref={cropRef}
-          imageUri={sourceUri}
-          initialImageCorners={startCorners}
+          imageUri={photo.uri}
+          initialImageCorners={photo.frame}
           onHistoryChange={setHistory}
           processing={busy === 'crop'}
         />
       </View>
 
       <Text className="pb-3 text-center font-inter text-label-md text-white/50">
-        {busy === 'crop' ? 'Straightening page…' : 'Drag a corner or side onto the page edge'}
+        {busy === 'crop' ? 'Straightening page…' : 'Drag a corner or side. Pull it past the edge to take in more.'}
       </Text>
 
       <View
@@ -187,12 +184,7 @@ export default function CropScreen() {
         <GlassBackground radius={36} variant="media" />
         <ToolButton icon="rotate-left" label="Left" onPress={() => void rotate(-90)} disabled={!!busy} />
         <ToolButton icon="rotate-right" label="Right" onPress={() => void rotate(90)} disabled={!!busy} />
-        <ToolButton
-          icon={mode === 'auto' ? 'fullscreen' : 'crop-free'}
-          label={mode === 'auto' ? 'All' : 'Auto'}
-          onPress={toggleFrame}
-          disabled={!!busy || (mode === 'all' && !(detected ?? startCorners))}
-        />
+        <ToolButton icon="photo" label="Full photo" onPress={() => cropRef.current?.showWholePhoto()} disabled={!!busy} />
         <SkyButton label="Next" icon="arrow-forward" onPress={() => void handleNext()} disabled={!!busy} />
       </View>
     </View>

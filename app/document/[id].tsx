@@ -1,26 +1,20 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState, useMemo } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Dimensions,
-  Image,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as MediaLibrary from 'expo-media-library';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeColors, useTheme } from '../../constants/theme';
 
-import { MoveFolderSheet } from '../../components/CreateFolderSheet';
+import { CreateFolderSheet, MoveFolderSheet } from '../../components/CreateFolderSheet';
+import { DocumentPages, type DocumentPagesRef } from '../../components/document/DocumentPages';
 import { DocumentViewerToolbar } from '../../components/document/DocumentViewerToolbar';
+import { MoreSheet, type MoreAction, type MoreSection } from '../../components/document/MoreSheet';
+import { ShareSheet } from '../../components/document/ShareSheet';
+import { useToast } from '../../components/Toast';
+import { EditableTitle } from '../../components/EditableTitle';
+import { Appear } from '../../components/motion';
 import { Icon } from '../../components/Icon';
 import { GlassBackground } from '../../components/Glass';
-import { KeyboardAvoid } from '../../components/KeyboardAvoid';
 import { DocumentDetailsSheet } from '../../components/DocumentDetailsSheet';
 import { PasswordSheet } from '../../components/PasswordSheet';
 import { printPages } from '../../utils/print';
@@ -33,31 +27,48 @@ import { useScan } from '../../context/ScanProvider';
 import { getDocumentById } from '../../services';
 import { DocumentItem } from '../../types';
 import { goBackOr } from '../../utils/navigation';
-import { imagesToPdf, PdfFileSize, protectPdf, sharePdf } from '../../utils/pdf';
+import { shareDocx } from '../../utils/docx';
+import { shareLongImage } from '../../utils/longImage';
+import { OCR_LANGUAGES, recognizePages } from '../../utils/ocr';
+import { shareAsExcel, shareAsPptx } from '../../utils/office';
+import { imagesToPdf, protectPdf, sharePdf } from '../../utils/pdf';
+import { PDF_MIME, saveFilesToDevice } from '../../utils/saveToDevice';
 
-const { width: SCREEN_W } = Dimensions.get('window');
 
 export default function DocumentViewerScreen() {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { folders, moveDocumentToFolder, toggleFavorite, renameDocument, refreshDocuments } =
+  const { id, saved } = useLocalSearchParams<{ id: string; saved?: 'new' | 'updated' }>();
+  const { folders, moveDocumentToFolder, toggleFavorite, renameDocument, refreshDocuments, createFolder } =
     useApp();
-  const { setDocumentId, setTitle, setFolderId, reset } = useScan();
+  const { setDocumentId, setTitle, setFolderId, reset, addPage } = useScan();
 
   const [document, setDocument] = useState<DocumentItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [activePage, setActivePage] = useState(0);
   const [moveOpen, setMoveOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [renameOpen, setRenameOpen] = useState(false);
-  const [renameText, setRenameText] = useState('');
-  const [sharing, setSharing] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  /** Progress message while a slow job (PDF, Word, gallery…) runs. */
+  const [busyMsg, setBusyMsg] = useState<string | null>(null);
+  const toast = useToast();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const deleteWithUndo = useDeleteWithUndo();
   const [lockOpen, setLockOpen] = useState(false);
+  const [view, setView] = useState<'list' | 'grid'>('list');
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const pagesRef = useRef<DocumentPagesRef>(null);
+  // Arriving straight from a scan: the document is already saved; a short note says so.
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!saved) return;
+    setSavedNote(saved === 'updated' ? 'Pages saved' : 'Saved');
+    const t = setTimeout(() => setSavedNote(null), 2600);
+    return () => clearTimeout(t);
+  }, [saved]);
 
   const reload = async () => {
     if (!id) return;
@@ -134,61 +145,87 @@ export default function DocumentViewerScreen() {
   };
 
   const handleShare = () => {
-    if (pages.length === 0) return;
-    Alert.alert('Share as PDF', 'Choose the file size.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Smaller file', onPress: () => void sharePdfOfSize('smaller') },
-      { text: 'Standard quality', onPress: () => void sharePdfOfSize('standard') },
-    ]);
+    if (pages.length > 0) setShareOpen(true);
   };
 
-  const sharePdfOfSize = async (size: PdfFileSize) => {
-    setSharing(true);
+  /** Runs a slow job behind the progress overlay; errors are shown with their reason. */
+  const withBusy = async (message: string, job: () => Promise<unknown>, failTitle = 'Could not finish') => {
+    setBusyMsg(message);
     try {
-      // Share the whole document as one PDF (save to Files/Drive, send, print).
-      const pdf = await imagesToPdf(pages, {
-        title: document.title,
-        // Receipts get pages cut to their own shape.
-        pageSize: await pageSizeFor(pages),
-        size,
-        searchable: true,
-      });
-      setSharing(false);
-      await sharePdf(pdf);
+      await job();
     } catch (error) {
-      setSharing(false);
-      Alert.alert('Could not share', error instanceof Error ? error.message : 'Please try again.');
+      Alert.alert(failTitle, error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setBusyMsg(null);
     }
   };
 
   /** Shares the document as a password-protected PDF. */
-  const shareLocked = async (password: string) => {
+  const shareLocked = (password: string) => {
     setLockOpen(false);
-    setSharing(true);
-    try {
-      const pdf = await imagesToPdf(pages, {
-        title: document.title,
-        pageSize: await pageSizeFor(pages),
-        searchable: true,
-      });
-      const locked = await protectPdf(pdf.uri, password, document.title);
-      setSharing(false);
-      await sharePdf(locked);
-    } catch (error) {
-      setSharing(false);
-      Alert.alert('Could not share', error instanceof Error ? error.message : 'Please try again.');
-    }
+    void withBusy(
+      'Locking PDF…',
+      async () => {
+        const pdf = await imagesToPdf(pages, { title: document.title, pageSize: await pageSizeFor(pages), searchable: true });
+        await sharePdf(await protectPdf(pdf.uri, password, document.title));
+      },
+      'Could not share',
+    );
   };
 
-  const printAs = async (perSheet: 1 | 2 | 4) => {
-    setSharing(true);
-    try {
-      await printPages(pages, document.title, perSheet);
-    } catch (error) {
-      Alert.alert('Could not print', error instanceof Error ? error.message : 'Please try again.');
-    } finally {
-      setSharing(false);
-    }
+  const printAs = (perSheet: 1 | 2 | 4) =>
+    void withBusy('Preparing to print…', () => printPages(pages, document.title, perSheet), 'Could not print');
+
+  const toWord = () =>
+    void withBusy(
+      'Reading text…',
+      async () => {
+        const text = document.ocrText?.trim() || (await recognizePages(pages, OCR_LANGUAGES[0]));
+        if (!text.trim()) throw new Error('No text was found in this document.');
+        await shareDocx(text, document.title);
+      },
+      'Could not make the Word file',
+    );
+
+  const savePdfToDevice = () =>
+    void withBusy(
+      'Creating PDF…',
+      async () => {
+        const pdf = await imagesToPdf(pages, { title: document.title, pageSize: await pageSizeFor(pages), searchable: true });
+        const saved = await saveFilesToDevice([{ uri: pdf.uri, name: pdf.name, mimeType: PDF_MIME }]);
+        if (saved) toast.show(`Saved ${pdf.name}`);
+      },
+      'Could not save',
+    );
+
+  const saveToGallery = () =>
+    void withBusy(
+      'Saving to gallery…',
+      async () => {
+        const permission = await MediaLibrary.requestPermissionsAsync(true);
+        if (!permission.granted) throw new Error('Allow ScanKaro to save photos in Settings, then try again.');
+        for (const uri of pages) await MediaLibrary.saveToLibraryAsync(uri);
+        toast.show(pages.length === 1 ? 'Saved to gallery' : `${pages.length} pages saved to gallery`);
+      },
+      'Could not save',
+    );
+
+  /** Opens one page in Enhance (filters, crop, rotate, fingers); Done saves it back over the page. */
+  const editPage = (index: number) => {
+    const uri = pages[index];
+    if (!uri) return;
+    reset();
+    addPage(uri);
+    router.push({ pathname: '/enhance', params: { editDoc: document.id, editPage: String(index) } });
+  };
+
+  /** Erase pen marks: a cleaned copy is saved next to this document. */
+  const cleanCopy = () => {
+    reset();
+    pages.forEach((uri) => addPage(uri));
+    setTitle(`${document.title} (clean)`);
+    if (document.folderId) setFolderId(document.folderId);
+    router.push({ pathname: '/enhance', params: { filter: 'noMarks' } });
   };
 
   const handlePrint = () => {
@@ -207,19 +244,6 @@ export default function DocumentViewerScreen() {
       ],
       { cancelable: true },
     );
-  };
-
-  const openRename = () => {
-    setRenameText(document.title);
-    setRenameOpen(true);
-  };
-
-  const handleRename = async () => {
-    const title = renameText.trim();
-    setRenameOpen(false);
-    if (!title || title === document.title) return;
-    await renameDocument(document.id, title);
-    await reload();
   };
 
   const handleMove = async (folderId: string | null) => {
@@ -242,95 +266,194 @@ export default function DocumentViewerScreen() {
     router.push('/scan');
   };
 
+  const annotate = (tool?: 'sign' | 'erase') =>
+    router.push({ pathname: '/annotate/[id]', params: { id: document.id, page: String(activePage), ...(tool ? { tool } : {}) } });
+
+  // The most used actions, always in reach. Everything else is under More (⋮).
   const toolbarActions = [
-    { icon: 'add-a-photo' as const, label: 'Add page', onPress: handleAddPage },
+    { icon: 'add-a-photo' as const, label: 'Add', onPress: handleAddPage },
+    { icon: 'auto-fix-high' as const, label: 'Edit', onPress: () => editPage(activePage) },
+    { icon: 'draw' as const, label: 'Sign', onPress: () => annotate() },
+    { icon: 'description' as const, label: 'To Word', onPress: toWord },
     { icon: 'auto-awesome-motion' as const, label: 'Pages', onPress: () => router.push(`/manage-pages/${document.id}`) },
-    { icon: 'picture-as-pdf' as const, label: 'Share PDF', onPress: handleShare, primary: true },
-    { icon: 'text-snippet' as const, label: 'Text', onPress: handleOcr },
+  ];
+
+  const tagsLabel = document.tags.length ? document.tags.slice(0, 2).join(', ') : 'Tags +';
+
+  const moreQuick: MoreAction[] = [
+    { icon: 'auto-fix-high', label: 'Edit page', onPress: () => editPage(activePage) },
+    { icon: 'picture-as-pdf', label: 'Save PDF', onPress: savePdfToDevice },
+    { icon: 'photo-library', label: 'Save to Gallery', onPress: saveToGallery },
+    { icon: 'print', label: 'Print', onPress: handlePrint },
+  ];
+
+  const moreSections: MoreSection[] = [
     {
-      icon: 'draw' as const,
-      label: 'Sign',
-      onPress: () => router.push({ pathname: '/annotate/[id]', params: { id: document.id, page: String(activePage) } }),
+      title: 'Convert',
+      items: [
+        { icon: 'description', label: 'To Word', onPress: toWord },
+        {
+          icon: 'table-chart',
+          label: 'To Excel',
+          onPress: () => void withBusy('Finding tables…', () => shareAsExcel(pages, document.title), 'Could not make the Excel file'),
+        },
+        {
+          icon: 'slideshow',
+          label: 'To PPT',
+          onPress: () => void withBusy('Making slides…', () => shareAsPptx(pages, document.title), 'Could not make the slides'),
+        },
+        {
+          icon: 'view-day',
+          label: 'Long image',
+          onPress: () => void withBusy('Making a long image…', () => shareLongImage(pages, document.title), 'Could not share'),
+        },
+      ],
+    },
+    {
+      title: 'Smart tools',
+      items: [
+        { icon: 'text-snippet', label: 'Extract text', onPress: handleOcr },
+        { icon: 'g-translate', label: 'Translate', onPress: () => router.push({ pathname: '/translate', params: { documentId: document.id } }) },
+        { icon: 'auto-fix-normal', label: 'Smart erase', onPress: () => annotate('erase') },
+        { icon: 'format-color-reset', label: 'Erase pen marks', onPress: cleanCopy },
+      ],
+    },
+    {
+      title: 'Manage',
+      items: [
+        { icon: 'auto-awesome-motion', label: 'Manage pages', onPress: () => router.push(`/manage-pages/${document.id}`) },
+        { icon: 'drive-file-move', label: 'Move', onPress: () => setMoveOpen(true) },
+        { icon: 'lock', label: 'Lock PDF', onPress: () => setLockOpen(true) },
+        {
+          icon: document.favorite ? 'star' : 'star-border',
+          label: document.favorite ? 'Unfavorite' : 'Favorite',
+          onPress: () => void toggleFavorite(document.id).then(reload),
+        },
+      ],
     },
   ];
 
+  const folderName = document.folderId ? (folders.find((f) => f.id === document.folderId)?.title ?? 'Folder') : 'No folder';
+
+  const createAndMove = async (name: string) => {
+    setCreatingFolder(true);
+    try {
+      const folder = await createFolder(name);
+      setNewFolderOpen(false);
+      await handleMove(folder.id);
+    } catch (error) {
+      Alert.alert('Could not create the folder', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setCreatingFolder(false);
+    }
+  };
+
+  const renameInline = async (title: string) => {
+    if (title === document.title) return;
+    try {
+      await renameDocument(document.id, title);
+      await reload();
+    } catch (error) {
+      Alert.alert('Could not rename', error instanceof Error ? error.message : 'Please try again.');
+    }
+  };
+
+  /** Full-screen page: zoom, swipe, edit. */
+  const openPage = (index: number) => {
+    setActivePage(index);
+    router.push({ pathname: '/page-viewer', params: { id: document.id, page: String(index) } });
+  };
+
   return (
     <View style={styles.root}>
+      {/* Header: name (tap to rename), view toggle, Share, more. Below: pages, folder, tags. */}
       <View style={[styles.header, { paddingTop: insets.top + 4 }]}>
         <GlassBackground radius={28} />
-        <Pressable accessibilityLabel="Back" onPress={() => goBackOr(router, '/(tabs)')} style={styles.headerIconBtn}>
-          <Icon name="arrow-back" size={24} className="text-on-surface" />
-        </Pressable>
-
-        <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {document.title}
-          </Text>
-          <Text style={styles.headerSub} numberOfLines={1}>
-            {document.pages} Page{document.pages === 1 ? '' : 's'}
-            {document.expiresAt ? (
-              <Text style={daysUntil(document.expiresAt) <= 30 ? styles.expiringSoon : undefined}>
-                {'  ·  '}
-                {expiryLabel(document.expiresAt)}
-              </Text>
-            ) : null}
-          </Text>
-        </View>
-
-        <View style={styles.headerRight}>
-          <Pressable
-            onPress={() => setDetailsOpen(true)}
-            accessibilityLabel="Tags and expiry date"
-            style={styles.tagBtn}
-          >
-            <Icon name="label" size={16} className={document.tags.length ? 'text-primary' : 'text-on-surface-variant'} />
-            <Text style={styles.tagText} numberOfLines={1}>
-              {document.tags.length ? document.tags.slice(0, 2).join(', ') : 'Tag +'}
-            </Text>
+        <View style={styles.headerRow}>
+          <Pressable accessibilityLabel="Back" onPress={() => goBackOr(router, '/(tabs)')} style={styles.headerIconBtn}>
+            <Icon name="arrow-back" size={24} className="text-on-surface" />
           </Pressable>
-          <Pressable accessibilityLabel="More options" onPress={() => setMenuOpen(true)} style={styles.headerIconBtn}>
+          <View style={styles.headerCenter}>
+            <EditableTitle value={document.title} onChange={(t) => void renameInline(t)} />
+          </View>
+          <Pressable
+            accessibilityLabel={view === 'list' ? 'Show all pages as a grid' : 'Show pages one under another'}
+            onPress={() => setView((v) => (v === 'list' ? 'grid' : 'list'))}
+            style={styles.headerIconBtn}
+          >
+            <Icon name={view === 'list' ? 'grid-view' : 'view-agenda'} size={22} className="text-on-surface" />
+          </Pressable>
+          <Pressable accessibilityLabel="Share" onPress={handleShare} style={styles.headerIconBtn}>
+            <Icon name="share" size={22} className="text-on-surface" />
+          </Pressable>
+          <Pressable accessibilityLabel="More options" onPress={() => setMoreOpen(true)} style={styles.headerIconBtn}>
             <Icon name="more-vert" size={22} className="text-on-surface" />
           </Pressable>
         </View>
+
+        <View style={styles.metaRow}>
+          <Pressable
+            onPress={() => setMoveOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`Folder: ${folderName}. Tap to move.`}
+            style={styles.chip}
+          >
+            <Icon name="folder" size={14} className="text-on-surface-variant" />
+            <Text style={styles.chipText} numberOfLines={1}>
+              {folderName}
+            </Text>
+            <Icon name="expand-more" size={14} className="text-on-surface-variant" />
+          </Pressable>
+          <Pressable
+            onPress={() => setDetailsOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Tags and expiry date"
+            style={styles.chip}
+          >
+            <Icon name="label" size={14} className={document.tags.length ? 'text-primary' : 'text-on-surface-variant'} />
+            <Text style={styles.chipText} numberOfLines={1}>
+              {tagsLabel}
+            </Text>
+          </Pressable>
+          {document.expiresAt ? (
+            <Text
+              style={[styles.headerSub, daysUntil(document.expiresAt) <= 30 && styles.expiringSoon]}
+              numberOfLines={1}
+            >
+              {expiryLabel(document.expiresAt)}
+            </Text>
+          ) : null}
+        </View>
       </View>
 
-      {/* Page thumbnails */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.thumbRow}
-        style={styles.thumbStrip}
-      >
-        {pages.map((page, index) => (
-          <Pressable key={`${page}-${index}`} onPress={() => setActivePage(index)} style={styles.thumbItem}>
-            <View style={[styles.thumbFrame, activePage === index && styles.thumbFrameActive]}>
-              <Image source={{ uri: page }} style={styles.thumbImage} resizeMode="cover" />
-            </View>
-            <Text style={[styles.thumbNum, activePage === index && styles.thumbNumActive]}>{index + 1}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-
-      {/* Main preview */}
-      <ScrollView
-        style={styles.previewScroll}
-        contentContainerStyle={styles.previewContent}
-        maximumZoomScale={3}
-        minimumZoomScale={1}
-        showsVerticalScrollIndicator={false}
-      >
-        {pages[activePage] ? (
-          <View style={styles.pageCard}>
-            <Image
-              source={{ uri: pages[activePage] }}
-              style={styles.pageImage}
-              resizeMode="contain"
-            />
-          </View>
-        ) : (
+      {/* Pages, as the PDF will look */}
+      {pages.length ? (
+        <DocumentPages
+          ref={pagesRef}
+          pages={pages}
+          mode={view}
+          bottomInset={Math.max(insets.bottom, 12) + 100}
+          onPageInView={setActivePage}
+          onOpenPage={openPage}
+          onAdd={handleAddPage}
+        />
+      ) : (
+        <View style={styles.previewEmpty}>
           <Text style={styles.emptyPreview}>No preview available</Text>
-        )}
-      </ScrollView>
+        </View>
+      )}
+
+      {/* Saved by itself after scanning: say so once, briefly. */}
+      {savedNote ? (
+        <Appear from="fade" duration={200} style={styles.savedWrap} pointerEvents="none">
+          <View style={styles.savedPill}>
+            <Icon name="check-circle" size={16} dim={false} color="#34C759" />
+            <Text style={styles.savedText} numberOfLines={1}>
+              {savedNote}
+            </Text>
+          </View>
+        </Appear>
+      ) : null}
 
       <DocumentViewerToolbar actions={toolbarActions} />
 
@@ -340,40 +463,41 @@ export default function DocumentViewerScreen() {
         selectedId={document.folderId}
         onClose={() => setMoveOpen(false)}
         onSelect={handleMove}
+        onNewFolder={() => {
+          setMoveOpen(false);
+          setNewFolderOpen(true);
+        }}
       />
 
-      <LoadingOverlay visible={sharing} message="Creating PDF…" />
+      <CreateFolderSheet
+        visible={newFolderOpen}
+        loading={creatingFolder}
+        onClose={() => setNewFolderOpen(false)}
+        onCreate={(name) => void createAndMove(name)}
+      />
 
-      {/* Rename */}
-      <Modal visible={renameOpen} transparent animationType="fade" onRequestClose={() => setRenameOpen(false)}>
-        <KeyboardAvoid inModal className="flex-1 justify-end bg-black/50">
-          <Pressable className="flex-1" onPress={() => setRenameOpen(false)} />
-          <View
-            className="overflow-hidden rounded-t-[32px] px-5 pt-3"
-            style={{ paddingBottom: insets.bottom + 20 }}
-          >
-              <GlassBackground radius={32} variant="sheet" topOnly />
-            <View className="mb-4 h-1 w-10 self-center rounded-full bg-outline-variant" />
-            <Text className="mb-4 font-inter-semibold text-[22px] tracking-[-0.4px] text-on-surface">Rename</Text>
-            <TextInput
-              value={renameText}
-              onChangeText={setRenameText}
-              autoFocus
-              selectTextOnFocus
-              onSubmitEditing={() => void handleRename()}
-              placeholder="Document name"
-              placeholderTextColor={`${colors['on-surface-variant']}99`}
-              className="h-14 rounded-2xl bg-surface-container px-4 font-inter text-[17px] text-on-surface"
-            />
-            <Pressable
-              onPress={() => void handleRename()}
-              className="mt-4 h-14 items-center justify-center rounded-full bg-primary active:opacity-85"
-            >
-              <Text className="font-inter-semibold text-[17px] text-on-primary">Save</Text>
-            </Pressable>
-          </View>
-        </KeyboardAvoid>
-      </Modal>
+      <LoadingOverlay visible={!!busyMsg} message={busyMsg ?? ''} />
+
+      <ShareSheet visible={shareOpen} pages={pages} title={document.title} onClose={() => setShareOpen(false)} />
+
+      <MoreSheet
+        visible={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        thumbUri={pages[0]}
+        title={document.title}
+        onRename={(t) => void renameInline(t)}
+        tagsLabel={tagsLabel}
+        hasTags={document.tags.length > 0}
+        onTags={() => setDetailsOpen(true)}
+        quick={moreQuick}
+        sections={moreSections}
+        onDelete={() =>
+          Alert.alert('Delete this document?', 'You can undo this right after.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Delete', style: 'destructive', onPress: handleDelete },
+          ])
+        }
+      />
 
       <DocumentDetailsSheet
         document={document}
@@ -394,93 +518,6 @@ export default function DocumentViewerScreen() {
         onSubmit={(pw) => void shareLocked(pw)}
       />
 
-      {/* Overflow menu */}
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
-          <View style={[styles.menuSheet, { marginTop: insets.top + 52 }]}>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                setMoveOpen(true);
-              }}
-            >
-              <Icon name="drive-file-move" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Move to Folder</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                openRename();
-              }}
-            >
-              <Icon name="drive-file-rename-outline" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Rename</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                handleOcr();
-              }}
-            >
-              <Icon name="description" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Extract Text</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                setDetailsOpen(true);
-              }}
-            >
-              <Icon name="event" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Tags & Expiry</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                handlePrint();
-              }}
-            >
-              <Icon name="print" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Print</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                setLockOpen(true);
-              }}
-            >
-              <Icon name="lock" size={22} className="text-primary" />
-              <Text style={styles.menuText}>Share with Password</Text>
-            </Pressable>
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuOpen(false);
-                void toggleFavorite(document.id).then(reload);
-              }}
-            >
-              <Icon name={document.favorite ? 'star' : 'star-border'} size={22} className="text-primary" />
-              <Text style={styles.menuText}>{document.favorite ? 'Remove from Favorites' : 'Add to Favorites'}</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.menuRow, styles.menuRowDanger]}
-              onPress={() => {
-                setMenuOpen(false);
-                handleDelete();
-              }}
-            >
-              <Icon name="delete" size={22} className="text-error" />
-              <Text style={[styles.menuText, styles.menuTextDanger]}>Delete Document</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
     </View>
   );
 }
@@ -515,14 +552,16 @@ const makeStyles = (c: ThemeColors) =>
     fontSize: 15,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingBottom: 10,
     // Glass header: rounded bottom corners, glass background added in the view.
     borderBottomLeftRadius: 28,
     borderBottomRightRadius: 28,
     overflow: 'hidden',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   headerIconBtn: {
     width: 44,
@@ -532,152 +571,72 @@ const makeStyles = (c: ThemeColors) =>
   },
   headerCenter: {
     flex: 1,
+    minWidth: 0,
     paddingHorizontal: 4,
   },
-  headerTitle: {
-    color: c['on-surface'],
-    fontFamily: 'InterTight_600SemiBold',
-    fontSize: 16,
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingLeft: 48,
+    paddingRight: 8,
+    marginTop: 2,
   },
   headerSub: {
     color: c['on-surface-variant'],
     fontFamily: 'InterTight_400Regular',
     fontSize: 12,
-    marginTop: 2,
   },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  tagBtn: {
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     backgroundColor: 'rgba(127,127,127,0.14)',
-    paddingHorizontal: 12,
-    minHeight: 36,
-    borderRadius: 18,
-    marginRight: 2,
-    maxWidth: 130,
+    paddingHorizontal: 10,
+    height: 28,
+    borderRadius: 14,
+    maxWidth: 150,
+  },
+  chipText: {
+    flexShrink: 1,
+    color: c['on-surface-variant'],
+    fontFamily: 'InterTight_500Medium',
+    fontSize: 12,
   },
   expiringSoon: {
     color: '#c81e1e',
     fontFamily: 'InterTight_600SemiBold',
   },
-  tagText: {
-    color: c['on-surface-variant'],
-    fontFamily: 'InterTight_500Medium',
-    fontSize: 12,
-  },
-  thumbStrip: {
-    maxHeight: 96,
-    backgroundColor: c['surface-container-lowest'],
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c['outline-variant'],
-  },
-  thumbRow: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 10,
-  },
-  thumbItem: {
-    alignItems: 'center',
-  },
-  thumbFrame: {
-    width: 48,
-    height: 64,
-    borderRadius: 4,
-    overflow: 'hidden',
-    borderWidth: 2,
-    borderColor: 'transparent',
-    backgroundColor: c['surface-container'],
-  },
-  thumbFrameActive: {
-    borderColor: c.primary,
-  },
-  thumbImage: {
-    width: '100%',
-    height: '100%',
-  },
-  thumbNum: {
-    marginTop: 4,
-    fontFamily: 'InterTight_400Regular',
-    fontSize: 11,
-    color: c['on-surface-variant'],
-  },
-  thumbNumActive: {
-    color: c.primary,
-    fontFamily: 'InterTight_600SemiBold',
-  },
-  previewScroll: {
+  previewEmpty: {
     flex: 1,
-    backgroundColor: c.background,
-  },
-  previewContent: {
-    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 16,
-    paddingBottom: 140,
   },
-  pageCard: {
-    width: SCREEN_W - 32,
-    minHeight: SCREEN_W * 1.25,
-    backgroundColor: c['surface-container-lowest'],
-    borderRadius: 4,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+  savedWrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 120,
+    alignItems: 'center',
   },
-  pageImage: {
-    width: '100%',
-    height: '100%',
-    minHeight: SCREEN_W * 1.25,
+  savedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(11,20,29,0.86)',
+  },
+  savedText: {
+    color: '#ffffff',
+    fontFamily: 'InterTight_600SemiBold',
+    fontSize: 13,
   },
   emptyPreview: {
     color: c['on-surface-variant'],
     fontFamily: 'InterTight_400Regular',
     fontSize: 15,
-  },
-  menuBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    alignItems: 'flex-end',
-    paddingRight: 12,
-  },
-  menuSheet: {
-    backgroundColor: c.background,
-    borderRadius: 12,
-    minWidth: 220,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  menuRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c['outline-variant'],
-  },
-  menuRowDanger: {
-    borderBottomWidth: 0,
-  },
-  menuText: {
-    fontFamily: 'InterTight_400Regular',
-    fontSize: 15,
-    color: c['on-surface'],
-  },
-  menuTextDanger: {
-    color: c.error,
   },
 });

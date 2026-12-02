@@ -29,6 +29,7 @@ import * as Worklets from 'react-native-worklets';
 import { scheduleOnRN } from 'react-native-worklets';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
+import * as nativePageDetector from '../../modules/page-detector';
 import { detectPageQuad, lumaToGray } from '../../utils/pageDetector';
 
 export type FlashSetting = 'off' | 'auto' | 'on' | 'torch';
@@ -170,6 +171,9 @@ function toGray(buf: ArrayBuffer, w: number, h: number, format: string) {
 
 /** Pause between live detections (ms): about 4 a second, light on the battery. */
 const SNAPSHOT_GAP = 150;
+/** With the native finder: a sharper image (closer corners) and a quicker, steadier outline. */
+const NATIVE_DETECT_SIDE = 320;
+const NATIVE_SNAPSHOT_GAP = 70;
 
 /**
  * No Frame Processor support in this build (worklets too old): the page is still found live,
@@ -195,16 +199,19 @@ const SnapshotDocCamera = forwardRef<DocCameraHandle, Props>(function SnapshotDo
           const cam = camRef.current;
           if (!cam) throw new Error('not ready');
           const shot = await cam.takeSnapshot();
-          const scale = DETECT_SIDE / Math.max(shot.width, shot.height);
+          const side = nativePageDetector.isAvailable ? NATIVE_DETECT_SIDE : DETECT_SIDE;
+          const scale = side / Math.max(shot.width, shot.height);
           const w = Math.max(32, Math.round(shot.width * scale));
           const h = Math.max(32, Math.round(shot.height * scale));
           const small = await shot.resizeAsync(w, h);
           const raw = await small.toRawPixelDataAsync();
           if (stopped) break;
-          const gray = toGray(raw.buffer, raw.width, raw.height, raw.pixelFormat);
-          const found = detectPageQuad(gray, raw.width, raw.height);
+          // Native (Kotlin) finder when the build has it: same result, far less JS time.
+          const found = nativePageDetector.isAvailable
+            ? await nativePageDetector.detectInPixels(new Uint8Array(raw.buffer), raw.width, raw.height, raw.pixelFormat, side)
+            : detectPageQuad(toGray(raw.buffer, raw.width, raw.height, raw.pixelFormat), raw.width, raw.height);
           onQuadRef.current?.(found ? { points: found.points, score: found.score, frameW: raw.width, frameH: raw.height } : null);
-          await new Promise((r) => setTimeout(r, SNAPSHOT_GAP));
+          await new Promise((r) => setTimeout(r, nativePageDetector.isAvailable ? NATIVE_SNAPSHOT_GAP : SNAPSHOT_GAP));
         } catch {
           // Preview not ready yet (or busy taking a photo): try again shortly.
           await new Promise((r) => setTimeout(r, 400));

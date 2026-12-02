@@ -8,7 +8,13 @@ import { EDITOR_BG, SkyButton } from '../components/SkyButton';
 import { GlassBackground } from '../components/Glass';
 import { LightSlider } from '../components/scan/LightSlider';
 import { ScanningOverlay } from '../components/scan/ScanningOverlay';
+import { EditableTitle } from '../components/EditableTitle';
+import { useApp } from '../context/AppProvider';
 import { useScan } from '../context/ScanProvider';
+import { localDocumentService } from '../services/local/library';
+import { uploadScanPages } from '../services/uploadScan';
+import { defaultScanTitle } from '../utils/scanTitle';
+import { clearTempFiles } from '../utils/tempFiles';
 import { DEFAULT_ENHANCE_FILTER, ENHANCE_FILTERS, EnhanceFilter } from '../utils/enhance';
 import { addPageWithPrompt } from '../utils/galleryImport';
 import { rotateJpeg } from '../utils/imageFiles';
@@ -69,8 +75,15 @@ function ToolButton({
 export default function EnhanceScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { pages, activeIndex, pageCount, setActiveIndex, updatePage, addPage } = useScan();
+  const { pages, activeIndex, pageCount, setActiveIndex, updatePage, addPage, title, setTitle, folderId, documentId, finish } =
+    useScan();
+  const { refreshDocuments, refreshFolders } = useApp();
   const pageUri = pages[activeIndex] ?? null;
+
+  // A new scan gets a name straight away (shown, and editable, in the header).
+  useEffect(() => {
+    if (!title && pages.length > 0 && !params.editDoc) setTitle(defaultScanTitle());
+  }, [pages.length, title, setTitle]);
 
   // Open on page 1. Adding pages leaves the last one active, so a 10-page scan would
   // otherwise open on page 10. (Runs once: returning here from Crop keeps the page.)
@@ -79,16 +92,21 @@ export default function EnhanceScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const params = useLocalSearchParams<{ filter?: string }>();
+  const params = useLocalSearchParams<{ filter?: string; editDoc?: string; editPage?: string }>();
+  /** Editing one page of a saved document: Save writes it back over that page. */
+  const editing = params.editDoc ? { docId: params.editDoc, page: Math.max(0, Number(params.editPage) || 0) } : null;
   const initialFilter = ENHANCE_FILTERS.some((f) => f.key === params.filter)
     ? (params.filter as EnhanceFilter)
-    : DEFAULT_ENHANCE_FILTER;
+    : editing
+      ? // A saved page is already enhanced: start from it as it is.
+        'original'
+      : DEFAULT_ENHANCE_FILTER;
   const [filter, setFilter] = useState<EnhanceFilter>(initialFilter);
   const [preview, setPreview] = useState<PagePreview | null>(null);
   const [shownUri, setShownUri] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [comparing, setComparing] = useState(false);
-  const [busy, setBusy] = useState<null | 'save' | 'rotate' | 'add'>(null);
+  const [busy, setBusy] = useState<null | 'save' | 'store' | 'rotate' | 'add'>(null);
   const [adjust, setAdjust] = useState<LightAdjust>(NO_ADJUST);
   const [panel, setPanel] = useState<'filters' | 'adjust'>('filters');
   const filterRef = useRef(filter);
@@ -176,9 +194,11 @@ export default function EnhanceScreen() {
     try {
       const page = await addPageWithPrompt();
       if (!page) return;
+      // Scanner pages come back cropped; a gallery photo opens Crop on its found page.
       addPage(page.uri, page.corners);
-      // Gallery photos still need their page cropped; scanner pages are ready.
       if (page.corners) router.push({ pathname: '/crop', params: { from: 'enhance' } });
+    } catch (error) {
+      Alert.alert('Could not add page', error instanceof Error ? error.message : 'Please try again.');
     } finally {
       setBusy(null);
     }
@@ -189,6 +209,8 @@ export default function EnhanceScreen() {
     setBusy('save');
     try {
       await nextFrame();
+      // The pages as they will be saved (state updates below land after this function).
+      const finalPages = pages.slice();
       if (filter !== 'original' || lightChanged) {
         // Apply the chosen filter and lighting to every page at full size.
         for (let i = 0; i < pages.length; i++) {
@@ -196,17 +218,44 @@ export default function EnhanceScreen() {
           const enhancedUri = (await applyFilterToFile(sourceUri, filter, FINAL_MAX_SIDE, 90, adjust)).uri;
           sourceOf.current.set(enhancedUri, sourceUri);
           updatePage(i, enhancedUri);
+          finalPages[i] = enhancedUri;
           await nextFrame();
         }
       } else {
         // "Original" with no lighting change: put back any page enhanced on an earlier pass.
         pages.forEach((uri, i) => {
-          if (sourceOf.current.has(uri)) updatePage(i, sourceFor(uri));
+          if (sourceOf.current.has(uri)) {
+            updatePage(i, sourceFor(uri));
+            finalPages[i] = sourceFor(uri);
+          }
         });
       }
-      router.push('/export');
+      setBusy('store');
+      if (editing) {
+        await localDocumentService.replacePage(editing.docId, editing.page, finalPages[0]);
+        await refreshDocuments();
+        finish();
+        clearTempFiles();
+        // Back to the page (or document) it was opened from, which reloads it.
+        goBackOr(router, `/document/${editing.docId}`);
+        return;
+      }
+      // Saved straight away: there is no separate Save step. The document opens with its
+      // name, folder and Share on top, where all of them can still be changed.
+      const { documentId: savedId } = await uploadScanPages(finalPages, {
+        title: title.trim() || defaultScanTitle(),
+        folderId,
+        documentId,
+      });
+      await Promise.all([refreshDocuments(), refreshFolders()]);
+      finish();
+      // Pages are now copied into the library; working files are no longer needed.
+      clearTempFiles();
+      // Close the scan flow (Scan, Crop, Enhance) so Back from the document goes Home.
+      router.dismissAll();
+      router.push({ pathname: '/document/[id]', params: { id: savedId, saved: documentId ? 'updated' : 'new' } });
     } catch (error) {
-      Alert.alert('Enhance failed', error instanceof Error ? error.message : 'Could not process the pages.');
+      Alert.alert('Could not save', error instanceof Error ? error.message : 'Could not process the pages. Try again.');
     } finally {
       setBusy(null);
     }
@@ -228,13 +277,13 @@ export default function EnhanceScreen() {
   return (
     <View className="flex-1" style={{ paddingTop: insets.top, backgroundColor: EDITOR_BG }}>
       <ScanningOverlay
-        visible={busy === 'save'}
+        visible={busy === 'save' || busy === 'store'}
         imageUri={shownUri}
-        message={pageCount > 1 ? `Enhancing ${pageCount} pages…` : 'Enhancing page…'}
+        message={busy === 'store' ? 'Saving…' : pageCount > 1 ? `Enhancing ${pageCount} pages…` : 'Enhancing page…'}
       />
 
-      {/* Header */}
-      <View className="h-14 flex-row items-center justify-between px-2">
+      {/* Header: back, the file name (tap to rename), Compare */}
+      <View className="h-14 flex-row items-center gap-1 px-2">
         <Pressable accessibilityLabel="Back"
           onPress={() => goBackOr(router, '/scan')}
           hitSlop={8}
@@ -242,7 +291,21 @@ export default function EnhanceScreen() {
         >
           <Icon name="arrow-back" size={24} className="text-white" />
         </Pressable>
-        <Text className="font-inter-semibold text-body-lg text-white">Enhance</Text>
+        <View className="min-w-0 flex-1 px-1">
+          {editing ? (
+            <Text className="font-inter-semibold text-[17px] text-white" numberOfLines={1}>
+              Edit page {editing.page + 1}
+            </Text>
+          ) : (
+            <EditableTitle
+              value={title || defaultScanTitle()}
+              onChange={setTitle}
+              textClass="text-white"
+              iconClass="text-white/60"
+              underline="#62C0F2"
+            />
+          )}
+        </View>
         <Pressable
           onPressIn={() => setComparing(true)}
           onPressOut={() => setComparing(false)}
@@ -383,13 +446,15 @@ export default function EnhanceScreen() {
         <ToolButton icon="rotate-right" label="Right" onPress={() => void rotate(90)} disabled={!!busy} />
         <ToolButton icon="crop" label="Crop" onPress={() => router.push({ pathname: '/crop', params: { from: 'enhance' } })} disabled={!!busy} />
         <ToolButton icon="pan-tool-alt" label="Fingers" onPress={() => router.push('/fingers')} disabled={!!busy || loading} />
-        <ToolButton
-          icon="add-photo-alternate"
-          label="Add page"
-          onPress={() => void handleAddPage()}
-          disabled={!!busy}
-        />
-        <SkyButton label="Done" icon="check" iconOnly onPress={() => void handleDone()} disabled={!!busy || loading} />
+        {editing ? null : (
+          <ToolButton
+            icon="add-photo-alternate"
+            label="Add page"
+            onPress={() => void handleAddPage()}
+            disabled={!!busy}
+          />
+        )}
+        <SkyButton label="Save" icon="check" iconOnly onPress={() => void handleDone()} disabled={!!busy || loading} />
       </View>
     </View>
   );

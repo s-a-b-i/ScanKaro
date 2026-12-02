@@ -93,9 +93,11 @@ type MoveFolderSheetProps = {
   selectedId?: string | null;
   onClose: () => void;
   onSelect: (folderId: string | null) => void;
+  /** Shows a "New folder" row at the top when given. */
+  onNewFolder?: () => void;
 };
 
-export function MoveFolderSheet({ visible, folders, selectedId, onClose, onSelect }: MoveFolderSheetProps) {
+export function MoveFolderSheet({ visible, folders, selectedId, onClose, onSelect, onNewFolder }: MoveFolderSheetProps) {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
@@ -108,6 +110,12 @@ export function MoveFolderSheet({ visible, folders, selectedId, onClose, onSelec
           <View style={styles.handle} />
           <Text style={styles.title}>Move to Folder</Text>
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {onNewFolder ? (
+              <Pressable onPress={onNewFolder} accessibilityRole="button" style={styles.moveRow}>
+                <Icon name="create-new-folder" size={22} className="text-primary" />
+                <Text style={styles.moveRowText}>New folder</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               onPress={() => onSelect(null)}
               style={[styles.moveRow, selectedId == null && styles.moveRowActive]}

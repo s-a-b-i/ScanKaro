@@ -77,8 +77,9 @@ export default function RootLayout() {
         <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#05090D' } }} />
         <Stack.Screen name="crop" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="fingers" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="capture-page" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
+        <Stack.Screen name="page-viewer" options={{ animation: 'fade' }} />
         <Stack.Screen name="enhance" options={{ presentation: 'fullScreenModal' }} />
-        <Stack.Screen name="export" options={{ presentation: 'modal' }} />
         <Stack.Screen name="ocr" />
         <Stack.Screen name="pdf-tools" />
         <Stack.Screen name="search" options={{ animation: 'fade' }} />
