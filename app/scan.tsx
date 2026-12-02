@@ -188,7 +188,7 @@ export default function ScanScreen() {
       return;
     }
 
-    // Crop screen opens with the frame already on the page; Next crops and straightens.
+    // Crop opens zoomed onto the found page, with the frame on it; Next crops and straightens.
     addPage(page.uri, page.corners);
     // Receipts keep their Gray filter after the crop step.
     router.push(mode === 'receipt' ? { pathname: '/crop', params: { filter: 'gray' } } : '/crop');

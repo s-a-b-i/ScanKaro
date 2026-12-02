@@ -1,19 +1,24 @@
 /**
  * Crop frame over a photo: four corners and four sides to drag onto the page edges.
+ *  - Opens zoomed onto the frame (the found page), with a little of the photo around it.
+ *  - The frame is not stuck inside that view: drag a corner or side outward, past the
+ *    found page, and when it ends near the edge of the view the view zooms out to show
+ *    the frame with room around it again. So the whole photo is always reachable.
  *  - Lines and handles move on the UI thread (no re-render per frame).
- *  - Handles stay inside the photo.
  *  - While a corner is dragged, a magnifier shows that spot enlarged (away from the finger).
  *  - Every drag is an undo step (undo / redo through the ref).
- * Corners are kept in view points; getImageCorners() converts them to the photo's real pixels.
+ * Corners are kept in the photo's own pixels; the view is a zoom + offset over the photo.
  */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
-import { Image, LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   cancelAnimation,
   Easing,
+  ReduceMotion,
   SharedValue,
+  useAnimatedProps,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -23,7 +28,6 @@ import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { DocumentCorners, Point } from '../../utils/documentFrame';
-import { mapViewCornersToImage } from '../../utils/documentDetection';
 import { getImageSizeFromUri } from '../../utils/documentScan';
 
 const FRAME_COLOR = '#ffffff';
@@ -35,10 +39,19 @@ const EDGE_PILL_LONG = 26;
 const EDGE_PILL_SHORT = 7;
 const LOUPE = 124;
 const ZOOM = 2.4;
+/** Photo shown around the frame, as a share of the frame's size on each side. */
+const MARGIN = 0.1;
+/** A handle released this close (pt) to the view's edge, with more photo beyond, zooms out. */
+const EDGE_ZONE = 28;
+/** Never zoom in further than this many times the whole-photo view. */
+const MAX_ZOOM = 4;
+const VIEW_EASE = { duration: 280, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System };
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 type CropFrameEditorProps = {
   imageUri: string;
-  /** Detected page edges in image pixels; the frame starts on them instead of the whole page. */
+  /** Page edges in image pixels; the frame starts on them (zoomed in) instead of the whole photo. */
   initialImageCorners?: DocumentCorners | null;
   /** Called when undo / redo become available or not. */
   onHistoryChange?: (h: { canUndo: boolean; canRedo: boolean }) => void;
@@ -52,36 +65,40 @@ export type CropFrameEditorRef = {
   isFullPage: () => boolean;
   /** Moves the frame to the given page edges (image pixels), or to the whole image when null. */
   setFrame: (corners: DocumentCorners | null) => void;
+  /** Zooms out to the whole photo (the frame stays where it is). */
+  showWholePhoto: () => void;
   undo: () => void;
   redo: () => void;
 };
 
-/** Where an image sits inside a box with resizeMode "contain". */
-function fitRect(imageWidth: number, imageHeight: number, boxWidth: number, boxHeight: number) {
-  const scale = Math.min(boxWidth / imageWidth, boxHeight / imageHeight);
-  const width = imageWidth * scale;
-  const height = imageHeight * scale;
-  return { x: (boxWidth - width) / 2, y: (boxHeight - height) / 2, width, height };
+type Quad = [Point, Point, Point, Point]; // TL, TR, BR, BL
+/** View = image * k + (ox, oy). */
+type Xf = { k: SharedValue<number>; ox: SharedValue<number>; oy: SharedValue<number> };
+
+function toView(p: Point, k: number, ox: number, oy: number): Point {
+  'worklet';
+  return { x: p.x * k + ox, y: p.y * k + oy };
 }
 
-/** The photo's on-screen rectangle; handles stay inside it. */
-type Bounds = { x0: number; y0: number; x1: number; y1: number };
-type Quad = [Point, Point, Point, Point]; // TL, TR, BR, BL
-
-function clampTo(p: Point, b: Bounds): Point {
+/** Moves an image point by a finger translation (view pt), keeping it on the visible photo. */
+function dragTo(start: Point, tx: number, ty: number, k: number, ox: number, oy: number, imgW: number, imgH: number, boxW: number, boxH: number): Point {
   'worklet';
-  return { x: Math.min(Math.max(p.x, b.x0), b.x1), y: Math.min(Math.max(p.y, b.y0), b.y1) };
+  const vx = Math.min(Math.max(start.x * k + ox + tx, Math.max(0, ox)), Math.min(boxW, ox + imgW * k));
+  const vy = Math.min(Math.max(start.y * k + oy + ty, Math.max(0, oy)), Math.min(boxH, oy + imgH * k));
+  return { x: (vx - ox) / k, y: (vy - oy) / k };
 }
 
 /** A thin bar from a to b (frame side), on the UI thread. */
-function Bar({ a, b, thick = 2, color = FRAME_COLOR }: { a: SharedValue<Point>; b: SharedValue<Point>; thick?: number; color?: string }) {
+function Bar({ a, b, xf, thick = 2, color = FRAME_COLOR }: { a: SharedValue<Point>; b: SharedValue<Point>; xf: Xf; thick?: number; color?: string }) {
   const style = useAnimatedStyle(() => {
-    const dx = b.value.x - a.value.x;
-    const dy = b.value.y - a.value.y;
+    const pa = toView(a.value, xf.k.value, xf.ox.value, xf.oy.value);
+    const pb = toView(b.value, xf.k.value, xf.ox.value, xf.oy.value);
+    const dx = pb.x - pa.x;
+    const dy = pb.y - pa.y;
     const len = Math.sqrt(dx * dx + dy * dy);
     return {
-      left: (a.value.x + b.value.x) / 2 - len / 2,
-      top: (a.value.y + b.value.y) / 2 - thick / 2,
+      left: (pa.x + pb.x) / 2 - len / 2,
+      top: (pa.y + pb.y) / 2 - thick / 2,
       width: len,
       transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }],
     };
@@ -90,17 +107,19 @@ function Bar({ a, b, thick = 2, color = FRAME_COLOR }: { a: SharedValue<Point>; 
 }
 
 /** One arm of a corner bracket: from the corner a short way toward a neighbour corner. */
-function Arm({ from, to, active }: { from: SharedValue<Point>; to: SharedValue<Point>; active: SharedValue<boolean> }) {
+function Arm({ from, to, xf, active }: { from: SharedValue<Point>; to: SharedValue<Point>; xf: Xf; active: SharedValue<boolean> }) {
   const style = useAnimatedStyle(() => {
-    const dx = to.value.x - from.value.x;
-    const dy = to.value.y - from.value.y;
+    const pf = toView(from.value, xf.k.value, xf.ox.value, xf.oy.value);
+    const pt = toView(to.value, xf.k.value, xf.ox.value, xf.oy.value);
+    const dx = pt.x - pf.x;
+    const dy = pt.y - pf.y;
     const len = Math.max(1, Math.sqrt(dx * dx + dy * dy));
     const L = Math.min(ARM, len / 2);
     const ux = dx / len;
     const uy = dy / len;
     return {
-      left: from.value.x + (ux * L) / 2 - L / 2,
-      top: from.value.y + (uy * L) / 2 - ARM_THICK / 2,
+      left: pf.x + (ux * L) / 2 - L / 2,
+      top: pf.y + (uy * L) / 2 - ARM_THICK / 2,
       width: L,
       backgroundColor: active.value ? ACCENT : FRAME_COLOR,
       transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }],
@@ -109,12 +128,15 @@ function Arm({ from, to, active }: { from: SharedValue<Point>; to: SharedValue<P
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', height: ARM_THICK, borderRadius: ARM_THICK / 2 }, style]} />;
 }
 
+type Geometry = { imgW: number; imgH: number; boxW: number; boxH: number };
+
 /** Corner: an L bracket along the frame's own edges, with a large invisible touch area. */
 function CornerHandle({
   point,
   prev,
   next,
-  bounds,
+  xf,
+  geo,
   dragging,
   onStart,
   onEnd,
@@ -122,7 +144,8 @@ function CornerHandle({
   point: SharedValue<Point>;
   prev: SharedValue<Point>;
   next: SharedValue<Point>;
-  bounds: Bounds;
+  xf: Xf;
+  geo: Geometry;
   dragging: SharedValue<Point | null>;
   onStart: () => void;
   onEnd: () => void;
@@ -134,12 +157,15 @@ function CornerHandle({
     .onStart(() => {
       start.value = point.value;
       active.value = true;
-      dragging.value = point.value;
+      dragging.value = toView(point.value, xf.k.value, xf.ox.value, xf.oy.value);
       scheduleOnRN(onStart);
     })
     .onUpdate((e) => {
-      point.value = clampTo({ x: start.value.x + e.translationX, y: start.value.y + e.translationY }, bounds);
-      dragging.value = point.value;
+      const k = xf.k.value;
+      const ox = xf.ox.value;
+      const oy = xf.oy.value;
+      point.value = dragTo(start.value, e.translationX, e.translationY, k, ox, oy, geo.imgW, geo.imgH, geo.boxW, geo.boxH);
+      dragging.value = toView(point.value, k, ox, oy);
     })
     .onFinalize(() => {
       active.value = false;
@@ -147,15 +173,15 @@ function CornerHandle({
       scheduleOnRN(onEnd);
     });
 
-  const touch = useAnimatedStyle(() => ({
-    left: point.value.x - HANDLE_TOUCH / 2,
-    top: point.value.y - HANDLE_TOUCH / 2,
-  }));
+  const touch = useAnimatedStyle(() => {
+    const p = toView(point.value, xf.k.value, xf.ox.value, xf.oy.value);
+    return { left: p.x - HANDLE_TOUCH / 2, top: p.y - HANDLE_TOUCH / 2 };
+  });
 
   return (
     <>
-      <Arm from={point} to={prev} active={active} />
-      <Arm from={point} to={next} active={active} />
+      <Arm from={point} to={prev} xf={xf} active={active} />
+      <Arm from={point} to={next} xf={xf} active={active} />
       <GestureDetector gesture={pan}>
         <Animated.View style={[styles.touch, touch]} />
       </GestureDetector>
@@ -168,14 +194,16 @@ function EdgeHandle({
   a,
   b,
   axis,
-  bounds,
+  xf,
+  geo,
   onStart,
   onEnd,
 }: {
   a: SharedValue<Point>;
   b: SharedValue<Point>;
   axis: 'x' | 'y';
-  bounds: Bounds;
+  xf: Xf;
+  geo: Geometry;
   onStart: () => void;
   onEnd: () => void;
 }) {
@@ -190,20 +218,21 @@ function EdgeHandle({
     .onUpdate((e) => {
       const dx = axis === 'x' ? e.translationX : 0;
       const dy = axis === 'y' ? e.translationY : 0;
-      a.value = clampTo({ x: startA.value.x + dx, y: startA.value.y + dy }, bounds);
-      b.value = clampTo({ x: startB.value.x + dx, y: startB.value.y + dy }, bounds);
+      const k = xf.k.value;
+      a.value = dragTo(startA.value, dx, dy, k, xf.ox.value, xf.oy.value, geo.imgW, geo.imgH, geo.boxW, geo.boxH);
+      b.value = dragTo(startB.value, dx, dy, k, xf.ox.value, xf.oy.value, geo.imgW, geo.imgH, geo.boxW, geo.boxH);
     })
     .onFinalize(() => {
       scheduleOnRN(onEnd);
     });
 
   const style = useAnimatedStyle(() => {
-    const dx = b.value.x - a.value.x;
-    const dy = b.value.y - a.value.y;
+    const pa = toView(a.value, xf.k.value, xf.ox.value, xf.oy.value);
+    const pb = toView(b.value, xf.k.value, xf.ox.value, xf.oy.value);
     return {
-      left: (a.value.x + b.value.x) / 2 - HANDLE_TOUCH / 2,
-      top: (a.value.y + b.value.y) / 2 - HANDLE_TOUCH / 2,
-      transform: [{ rotate: `${Math.atan2(dy, dx)}rad` }],
+      left: (pa.x + pb.x) / 2 - HANDLE_TOUCH / 2,
+      top: (pa.y + pb.y) / 2 - HANDLE_TOUCH / 2,
+      transform: [{ rotate: `${Math.atan2(pb.y - pa.y, pb.x - pa.x)}rad` }],
     };
   });
 
@@ -214,6 +243,22 @@ function EdgeHandle({
       </Animated.View>
     </GestureDetector>
   );
+}
+
+/** The photo, placed by the view transform (scaled from its whole-photo "contain" size). */
+function PhotoLayer({ uri, xf, k0, baseW, baseH }: { uri: string; xf: Xf; k0: number; baseW: number; baseH: number }) {
+  const style = useAnimatedStyle(() => {
+    // baseW x baseH is the image at scale k0 (whole photo in view); RN scales about the centre.
+    const s = xf.k.value / k0;
+    return {
+      transform: [
+        { translateX: xf.ox.value + ((s - 1) * baseW) / 2 },
+        { translateY: xf.oy.value + ((s - 1) * baseH) / 2 },
+        { scale: s },
+      ],
+    };
+  });
+  return <Animated.Image source={{ uri }} style={[{ position: 'absolute', left: 0, top: 0, width: baseW, height: baseH }, style]} resizeMode="stretch" />;
 }
 
 export const CropFrameEditor = forwardRef<CropFrameEditorRef, CropFrameEditorProps>(function CropFrameEditor(
@@ -228,17 +273,66 @@ export const CropFrameEditor = forwardRef<CropFrameEditorRef, CropFrameEditorPro
   const topRight = useSharedValue<Point>({ x: 0, y: 0 });
   const bottomLeft = useSharedValue<Point>({ x: 0, y: 0 });
   const bottomRight = useSharedValue<Point>({ x: 0, y: 0 });
-  /** The corner being dragged (for the magnifier), or null. */
+  /** The corner being dragged (view points, for the magnifier), or null. */
   const dragging = useSharedValue<Point | null>(null);
 
-  const rect = useMemo(
-    () => (imageSize && size.width > 0 ? fitRect(imageSize.width, imageSize.height, size.width, size.height) : null),
-    [imageSize, size.width, size.height],
+  const k = useSharedValue(1);
+  const ox = useSharedValue(0);
+  const oy = useSharedValue(0);
+  const xf: Xf = { k, ox, oy };
+
+  const imgW = imageSize?.width ?? 1;
+  const imgH = imageSize?.height ?? 1;
+  const geo: Geometry = { imgW, imgH, boxW: size.width, boxH: size.height };
+  /** Scale that shows the whole photo ("contain"). */
+  const fullK = imageSize && size.width > 0 ? Math.min(size.width / imgW, size.height / imgH) : 1;
+
+  // ---- View: zoom + offset over the photo -----------------------------------------------
+  /** View that shows image region [x0..x1] x [y0..y1] centred, never smaller than the whole photo. */
+  const viewFor = useCallback(
+    (x0: number, y0: number, x1: number, y1: number) => {
+      const W = size.width;
+      const H = size.height;
+      const rw = Math.max(1, x1 - x0);
+      const rh = Math.max(1, y1 - y0);
+      const kk = Math.min(Math.max(Math.min(W / rw, H / rh), fullK), fullK * MAX_ZOOM);
+      const place = (centre: number, img: number, box: number) => {
+        const span = img * kk;
+        // Photo narrower than the box: centre it. Otherwise keep it covering the box.
+        if (span <= box) return (box - span) / 2;
+        return Math.min(0, Math.max(box - span, box / 2 - centre * kk));
+      };
+      return { k: kk, ox: place((x0 + x1) / 2, imgW, W), oy: place((y0 + y1) / 2, imgH, H) };
+    },
+    [size.width, size.height, fullK, imgW, imgH],
   );
-  const bounds = useMemo<Bounds>(
-    () => (rect ? { x0: rect.x, y0: rect.y, x1: rect.x + rect.width, y1: rect.y + rect.height } : { x0: 0, y0: 0, x1: size.width, y1: size.height }),
-    [rect, size.width, size.height],
+
+  /** View fitted to the frame with MARGIN of photo around it. */
+  const viewForFrame = useCallback(
+    (q: Quad) => {
+      const xs = q.map((p) => p.x);
+      const ys = q.map((p) => p.y);
+      const x0 = Math.min(...xs);
+      const x1 = Math.max(...xs);
+      const y0 = Math.min(...ys);
+      const y1 = Math.max(...ys);
+      const m = Math.max(x1 - x0, y1 - y0) * MARGIN;
+      return viewFor(Math.max(0, x0 - m), Math.max(0, y0 - m), Math.min(imgW, x1 + m), Math.min(imgH, y1 + m));
+    },
+    [viewFor, imgW, imgH],
   );
+
+  const applyView = (v: { k: number; ox: number; oy: number }, animate: boolean) => {
+    if (animate) {
+      k.set(withTiming(v.k, VIEW_EASE));
+      ox.set(withTiming(v.ox, VIEW_EASE));
+      oy.set(withTiming(v.oy, VIEW_EASE));
+    } else {
+      k.set(v.k);
+      ox.set(v.ox);
+      oy.set(v.oy);
+    }
+  };
 
   // ---- Undo / redo ---------------------------------------------------------------------
   const quadNow = (): Quad => [topLeft.value, topRight.value, bottomRight.value, bottomLeft.value];
@@ -254,19 +348,33 @@ export const CropFrameEditor = forwardRef<CropFrameEditorRef, CropFrameEditorPro
   const notify = () => onHistoryChange?.({ canUndo: undoStack.current.length > 0, canRedo: redoStack.current.length > 0 });
   const same = (a: Quad, b: Quad) => a.every((p, i) => Math.abs(p.x - b[i].x) < 0.5 && Math.abs(p.y - b[i].y) < 0.5);
 
-  // ---- Dimmed surround (redrawn after each change) --------------------------------------
-  const [maskPath, setMaskPath] = useState('');
-  const refreshMask = useCallback(() => {
-    const q = [topLeft.value, topRight.value, bottomRight.value, bottomLeft.value];
-    setMaskPath(`M0,0 H${size.width} V${size.height} H0 Z M${q.map((p) => `${p.x},${p.y}`).join(' L')} Z`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size.width, size.height]);
+  /**
+   * After a drag: if the frame now reaches the edge of the view where the photo goes on,
+   * zoom out so it sits in view with room around it again (the user is widening it).
+   */
+  const followFrame = () => {
+    const W = size.width;
+    const H = size.height;
+    const kk = k.value;
+    const pts = quadNow().map((p) => toView(p, kk, ox.value, oy.value));
+    const photoL = ox.value;
+    const photoT = oy.value;
+    const photoR = ox.value + imgW * kk;
+    const photoB = oy.value + imgH * kk;
+    const crowded = pts.some(
+      (p) =>
+        (p.x < EDGE_ZONE && photoL < -1) ||
+        (p.y < EDGE_ZONE && photoT < -1) ||
+        (p.x > W - EDGE_ZONE && photoR > W + 1) ||
+        (p.y > H - EDGE_ZONE && photoB > H + 1),
+    );
+    if (crowded) applyView(viewForFrame(quadNow()), true);
+  };
 
-  const beginEdit = useCallback(() => {
+  const beginEdit = () => {
     before.current = quadNow();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const endEdit = useCallback(() => {
+  };
+  const endEdit = () => {
     const b = before.current;
     before.current = null;
     if (b && !same(b, quadNow())) {
@@ -275,71 +383,53 @@ export const CropFrameEditor = forwardRef<CropFrameEditorRef, CropFrameEditorPro
       redoStack.current = [];
       notify();
     }
-    refreshMask();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshMask]);
+    followFrame();
+  };
 
-  /** Places the frame: on `corners` (image pixels) or on the whole image. */
-  const placeFrame = useCallback(
-    (corners: DocumentCorners | null | undefined) => {
-      if (!imageSize || !rect) return;
-      if (corners) {
-        const k = rect.width / imageSize.width;
-        // Keep detected corners on the photo (a bad detection must not put handles off-screen).
-        const toView = (p: Point) => clampTo({ x: rect.x + p.x * k, y: rect.y + p.y * k }, bounds);
-        setQuad([toView(corners.topLeft), toView(corners.topRight), toView(corners.bottomRight), toView(corners.bottomLeft)]);
-      } else {
-        setQuad([
-          { x: rect.x, y: rect.y },
-          { x: rect.x + rect.width, y: rect.y },
-          { x: rect.x + rect.width, y: rect.y + rect.height },
-          { x: rect.x, y: rect.y + rect.height },
-        ]);
-      }
-      refreshMask();
-    },
-    // Shared values are stable refs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [imageSize, rect, bounds, refreshMask],
-  );
+  /** Places the frame on `corners` (image pixels) or on the whole image, and zooms to it. */
+  const placeFrame = (corners: DocumentCorners | null | undefined, animate: boolean) => {
+    if (!imageSize) return;
+    const clamp = (p: Point) => ({ x: Math.min(Math.max(p.x, 0), imgW), y: Math.min(Math.max(p.y, 0), imgH) });
+    const q: Quad = corners
+      ? [clamp(corners.topLeft), clamp(corners.topRight), clamp(corners.bottomRight), clamp(corners.bottomLeft)]
+      : [
+          { x: 0, y: 0 },
+          { x: imgW, y: 0 },
+          { x: imgW, y: imgH },
+          { x: 0, y: imgH },
+        ];
+    setQuad(q);
+    applyView(viewForFrame(q), animate);
+  };
 
   useImperativeHandle(ref, () => ({
     getImageCorners: () => {
-      if (!ready || !imageSize || !size.width || !size.height) return null;
-      const current: DocumentCorners = {
-        topLeft: topLeft.value,
-        topRight: topRight.value,
-        bottomLeft: bottomLeft.value,
-        bottomRight: bottomRight.value,
-      };
-      return mapViewCornersToImage(current, imageSize.width, imageSize.height, size.width, size.height);
+      if (!ready || !imageSize) return null;
+      const r = (p: Point) => ({ x: Math.round(p.x), y: Math.round(p.y) });
+      return { topLeft: r(topLeft.value), topRight: r(topRight.value), bottomRight: r(bottomRight.value), bottomLeft: r(bottomLeft.value) };
     },
     isFullPage: () => {
-      if (!ready || !rect) return true;
-      const near = (p: Point, x: number, y: number) => Math.abs(p.x - x) <= 4 && Math.abs(p.y - y) <= 4;
-      return (
-        near(topLeft.value, rect.x, rect.y) &&
-        near(topRight.value, rect.x + rect.width, rect.y) &&
-        near(bottomLeft.value, rect.x, rect.y + rect.height) &&
-        near(bottomRight.value, rect.x + rect.width, rect.y + rect.height)
-      );
+      if (!ready || !imageSize) return true;
+      const tol = Math.max(imgW, imgH) * 0.004;
+      const near = (p: Point, x: number, y: number) => Math.abs(p.x - x) <= tol && Math.abs(p.y - y) <= tol;
+      return near(topLeft.value, 0, 0) && near(topRight.value, imgW, 0) && near(bottomRight.value, imgW, imgH) && near(bottomLeft.value, 0, imgH);
     },
     setFrame: (corners) => {
-      // Auto / All is an undo step too.
       const b = quadNow();
-      placeFrame(corners);
+      placeFrame(corners, true);
       if (!same(b, quadNow())) {
         undoStack.current.push(b);
         redoStack.current = [];
         notify();
       }
     },
+    showWholePhoto: () => applyView(viewFor(0, 0, imgW, imgH), true),
     undo: () => {
       const q = undoStack.current.pop();
       if (!q) return;
       redoStack.current.push(quadNow());
       setQuad(q);
-      refreshMask();
+      applyView(viewForFrame(q), true);
       notify();
     },
     redo: () => {
@@ -347,7 +437,7 @@ export const CropFrameEditor = forwardRef<CropFrameEditorRef, CropFrameEditorPro
       if (!q) return;
       undoStack.current.push(quadNow());
       setQuad(q);
-      refreshMask();
+      applyView(viewForFrame(q), true);
       notify();
     },
   }));
@@ -363,7 +453,6 @@ export const CropFrameEditor = forwardRef<CropFrameEditorRef, CropFrameEditorPro
     setImageSize(null);
     undoStack.current = [];
     redoStack.current = [];
-    setMaskPath('');
     notify();
     void getImageSizeFromUri(imageUri).then((dims) => {
       if (!cancelled) setImageSize(dims);
@@ -375,11 +464,20 @@ export const CropFrameEditor = forwardRef<CropFrameEditorRef, CropFrameEditorPro
   }, [imageUri]);
 
   useEffect(() => {
-    if (!rect) return;
-    // Imported photos start on the detected page; already-cropped scans on the whole image.
-    placeFrame(initialImageCorners);
+    if (!imageSize || size.width <= 0 || size.height <= 0) return;
+    placeFrame(initialImageCorners, false);
     setReady(true);
-  }, [rect, initialImageCorners, placeFrame]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageSize, size.width, size.height, initialImageCorners]);
+
+  // ---- Dimmed surround: follows the frame and the view on the UI thread ----------------
+  const maskProps = useAnimatedProps(() => {
+    const kk = k.value;
+    const q = [topLeft.value, topRight.value, bottomRight.value, bottomLeft.value].map((p) => toView(p, kk, ox.value, oy.value));
+    return {
+      d: `M0,0 H${size.width} V${size.height} H0 Z M${q[0].x},${q[0].y} L${q[1].x},${q[1].y} L${q[2].x},${q[2].y} L${q[3].x},${q[3].y} Z`,
+    };
+  });
 
   // ---- Processing sweep (inside the framed area only) --------------------------------------
   const sweep = useSharedValue(0);
@@ -389,7 +487,7 @@ export const CropFrameEditor = forwardRef<CropFrameEditorRef, CropFrameEditorPro
       cancelAnimation(sweep);
       return;
     }
-    const q = quadNow();
+    const q = quadNow().map((p) => toView(p, k.value, ox.value, oy.value));
     const xs = q.map((p) => p.x);
     const ys = q.map((p) => p.y);
     setArea({ x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) });
@@ -425,11 +523,15 @@ export const CropFrameEditor = forwardRef<CropFrameEditorRef, CropFrameEditorPro
     };
   });
 
+  const baseW = imgW * fullK;
+  const baseH = imgH * fullK;
+  const shown = ready && size.width > 0 && imageSize;
+
   return (
     <View style={styles.container} onLayout={onLayout}>
-      <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+      {shown ? <PhotoLayer uri={imageUri} xf={xf} k0={fullK} baseW={baseW} baseH={baseH} /> : null}
 
-      {ready && size.width > 0 ? (
+      {shown ? (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
           {processing && area.w > 0 ? (
             <Animated.View
@@ -442,39 +544,37 @@ export const CropFrameEditor = forwardRef<CropFrameEditorRef, CropFrameEditorPro
           ) : null}
 
           {/* The mask sits over the sweep, so the line only shows inside the frame. */}
-          {maskPath ? (
-            <Svg width={size.width} height={size.height} style={StyleSheet.absoluteFill} pointerEvents="none">
-              <Path d={maskPath} fill={processing ? 'rgba(8,9,11,0.82)' : 'rgba(0,0,0,0.5)'} fillRule="evenodd" />
-            </Svg>
-          ) : null}
+          <Svg width={size.width} height={size.height} style={StyleSheet.absoluteFill} pointerEvents="none">
+            <AnimatedPath animatedProps={maskProps} fill={processing ? 'rgba(8,9,11,0.82)' : 'rgba(0,0,0,0.5)'} fillRule="evenodd" />
+          </Svg>
 
-          <Bar a={topLeft} b={topRight} />
-          <Bar a={topRight} b={bottomRight} />
-          <Bar a={bottomRight} b={bottomLeft} />
-          <Bar a={bottomLeft} b={topLeft} />
+          <Bar a={topLeft} b={topRight} xf={xf} />
+          <Bar a={topRight} b={bottomRight} xf={xf} />
+          <Bar a={bottomRight} b={bottomLeft} xf={xf} />
+          <Bar a={bottomLeft} b={topLeft} xf={xf} />
 
           {processing ? null : (
-          <>
-          <EdgeHandle a={topLeft} b={topRight} axis="y" bounds={bounds} onStart={beginEdit} onEnd={endEdit} />
-          <EdgeHandle a={bottomLeft} b={bottomRight} axis="y" bounds={bounds} onStart={beginEdit} onEnd={endEdit} />
-          <EdgeHandle a={topLeft} b={bottomLeft} axis="x" bounds={bounds} onStart={beginEdit} onEnd={endEdit} />
-          <EdgeHandle a={topRight} b={bottomRight} axis="x" bounds={bounds} onStart={beginEdit} onEnd={endEdit} />
+            <>
+              <EdgeHandle a={topLeft} b={topRight} axis="y" xf={xf} geo={geo} onStart={beginEdit} onEnd={endEdit} />
+              <EdgeHandle a={bottomLeft} b={bottomRight} axis="y" xf={xf} geo={geo} onStart={beginEdit} onEnd={endEdit} />
+              <EdgeHandle a={topLeft} b={bottomLeft} axis="x" xf={xf} geo={geo} onStart={beginEdit} onEnd={endEdit} />
+              <EdgeHandle a={topRight} b={bottomRight} axis="x" xf={xf} geo={geo} onStart={beginEdit} onEnd={endEdit} />
 
-          <CornerHandle point={topLeft} prev={bottomLeft} next={topRight} bounds={bounds} dragging={dragging} onStart={beginEdit} onEnd={endEdit} />
-          <CornerHandle point={topRight} prev={topLeft} next={bottomRight} bounds={bounds} dragging={dragging} onStart={beginEdit} onEnd={endEdit} />
-          <CornerHandle point={bottomRight} prev={topRight} next={bottomLeft} bounds={bounds} dragging={dragging} onStart={beginEdit} onEnd={endEdit} />
-          <CornerHandle point={bottomLeft} prev={bottomRight} next={topLeft} bounds={bounds} dragging={dragging} onStart={beginEdit} onEnd={endEdit} />
-          </>
+              <CornerHandle point={topLeft} prev={bottomLeft} next={topRight} xf={xf} geo={geo} dragging={dragging} onStart={beginEdit} onEnd={endEdit} />
+              <CornerHandle point={topRight} prev={topLeft} next={bottomRight} xf={xf} geo={geo} dragging={dragging} onStart={beginEdit} onEnd={endEdit} />
+              <CornerHandle point={bottomRight} prev={topRight} next={bottomLeft} xf={xf} geo={geo} dragging={dragging} onStart={beginEdit} onEnd={endEdit} />
+              <CornerHandle point={bottomLeft} prev={bottomRight} next={topLeft} xf={xf} geo={geo} dragging={dragging} onStart={beginEdit} onEnd={endEdit} />
+            </>
           )}
 
           {/* Magnifier */}
           <Animated.View pointerEvents="none" style={[styles.loupe, loupeBox]}>
-            <Animated.View style={[{ width: size.width, height: size.height }, loupeContent]}>
-              <Image source={{ uri: imageUri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-              <Bar a={topLeft} b={topRight} thick={1} color={ACCENT} />
-              <Bar a={topRight} b={bottomRight} thick={1} color={ACCENT} />
-              <Bar a={bottomRight} b={bottomLeft} thick={1} color={ACCENT} />
-              <Bar a={bottomLeft} b={topLeft} thick={1} color={ACCENT} />
+            <Animated.View style={[{ width: size.width, height: size.height, overflow: 'hidden' }, loupeContent]}>
+              <PhotoLayer uri={imageUri} xf={xf} k0={fullK} baseW={baseW} baseH={baseH} />
+              <Bar a={topLeft} b={topRight} xf={xf} thick={1} color={ACCENT} />
+              <Bar a={topRight} b={bottomRight} xf={xf} thick={1} color={ACCENT} />
+              <Bar a={bottomRight} b={bottomLeft} xf={xf} thick={1} color={ACCENT} />
+              <Bar a={bottomLeft} b={topLeft} xf={xf} thick={1} color={ACCENT} />
             </Animated.View>
             {/* Crosshair on the exact point */}
             <View style={[styles.cross, { width: 18, height: 1.5, left: LOUPE / 2 - 9, top: LOUPE / 2 - 0.75 }]} />
@@ -490,6 +590,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     width: '100%',
+    overflow: 'hidden',
   },
   touch: {
     position: 'absolute',
