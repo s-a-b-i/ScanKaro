@@ -35,7 +35,7 @@ object PageDetector {
     val score: Double,
   )
 
-  internal class Gradients(val gx: IntArray, val gy: IntArray, val mag: IntArray)
+  private class Gradients(val gx: IntArray, val gy: IntArray, val mag: IntArray)
 
   /** Box blur (radius 1), separable, edges clamped. */
   private fun blur3(src: IntArray, w: Int, h: Int): IntArray {
@@ -452,14 +452,7 @@ object PageDetector {
   }
 
   /** Scores a candidate quad; 0 when it doesn't look like a page. */
-  private fun scoreQuad(
-    q: DoubleArray,
-    gr: Gradients,
-    w: Int,
-    h: Int,
-    minWorst: Double = 0.5,
-    minSupport: Double = 0.68,
-  ): Double {
+  private fun scoreQuad(q: DoubleArray, gr: Gradients, w: Int, h: Int): Double {
     val areaFrac = polyArea(q) / (w.toDouble() * h)
     if (areaFrac < 0.04 || areaFrac > 0.995) return 0.0
     for (a in angles(q)) if (a < 50 || a > 130) return 0.0
@@ -476,7 +469,7 @@ object PageDetector {
     }
     if (minSide < min(w, h) * 0.12) return 0.0
     // Every side must sit on an edge for most of its length.
-    if (worst < minWorst || support < minSupport) return 0.0
+    if (worst < 0.5 || support < 0.68) return 0.0
     // A quad that only follows the image border is the view itself, not a page.
     var borderSides = 0
     for (i in 0 until 4) {
@@ -604,54 +597,11 @@ object PageDetector {
    * Finds the page in a grayscale image (row-major `w` x `h`, values 0..255, ideally
    * ~160-320px on the long side). Null when there is no confident page.
    */
-  /** Blurred image, gradients and thin edges of one image, shared by the checks below. */
-  class Analysis internal constructor(
-    internal val g: IntArray,
-    internal val gr: Gradients,
-    internal val e: ByteArray,
-    val w: Int,
-    val h: Int,
-  )
-
-  fun analyze(gray: IntArray, w: Int, h: Int): Analysis {
-    val g = blur3(blur3(gray, w, h), w, h)
-    val gr = gradients(g, w, h)
-    return Analysis(g, gr, edges(gr, w, h), w, h)
-  }
-
-  /**
-   * A page outline suggested by someone else (the ML corner model), checked like our own
-   * candidates: snapped onto the real edges, then it must look like a sheet and its sides
-   * must mostly lie on edges (a little more leniently: it is a second opinion, used only
-   * when our own search found nothing). `corners` are normalized TL, TR, BR, BL pairs.
-   */
-  fun confirm(a: Analysis, corners: DoubleArray): Result? {
-    val w = a.w
-    val h = a.h
-    val gr = a.gr
-    val px = DoubleArray(8) { i -> corners[i] * (if (i % 2 == 0) w else h) - 0.5 }
-    val q = refineQuad(orderQuad(px), a.e, w, h)
-    val score = scoreQuad(q, gr, w, h, minWorst = CONFIRM_MIN_WORST, minSupport = CONFIRM_MIN_SUPPORT)
-    if (score <= 0) return null
-    return Result(DoubleArray(8) { i -> (q[i] + 0.5) / (if (i % 2 == 0) w else h) }, score)
-  }
-
-  /** Leniency for confirming a suggested outline (see [confirm]). */
-  var CONFIRM_MIN_WORST = 0.4
-  var CONFIRM_MIN_SUPPORT = 0.58
-
   fun detect(gray: IntArray, w: Int, h: Int): Result? {
     if (w < 32 || h < 32) return null
-    return detect(analyze(gray, w, h))
-  }
-
-  fun detect(a: Analysis): Result? {
-    val w = a.w
-    val h = a.h
-    if (w < 32 || h < 32) return null
-    val g = a.g
-    val gr = a.gr
-    val e = a.e
+    val g = blur3(blur3(gray, w, h), w, h)
+    val gr = gradients(g, w, h)
+    val e = edges(gr, w, h)
     val ed = dilate1(e, w, h)
     val minSpan = min(w, h) * 0.14
 

@@ -1,4 +1,0 @@
-doccornernet_lean.ort: DocCornerNet LEAN page-corner model, from the scanic-ml npm package
-(v0.2.0, MIT) / https://github.com/mapo80/DocCornerNet-CoordClass (MIT).
-Input: image [1,224,224,3] float32 RGB, x/255 then ImageNet mean/std.
-Output: coords [1,8] normalized TL,TR,BR,BL; score_logit [1,1] (sigmoid = page present).
