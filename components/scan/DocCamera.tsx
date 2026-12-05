@@ -150,6 +150,13 @@ const LiveDocCamera = forwardRef<DocCameraHandle, Props>(function LiveDocCamera(
         const planes = frame.getPlanes();
         if (planes.length === 0) return;
         const yPlane = planes[0];
+        // The picture's real size. Not the plane's width/height: VisionCamera gives a plane's
+        // row length in memory (padding included) as its width, so on phones whose rows are
+        // padded (480 px rows stored as 512 or 768 bytes, common outside the Nokia C31) the
+        // finder saw a wider picture than the preview and every corner came out squeezed to
+        // the left. Rows are still read with the plane's bytesPerRow.
+        const fw = frame.width;
+        const fh = frame.height;
         let found: { points: { x: number; y: number }[]; score: number } | null = null;
         let w: number;
         let h: number;
@@ -165,7 +172,7 @@ const LiveDocCamera = forwardRef<DocCameraHandle, Props>(function LiveDocCamera(
           const memo = globalThis as unknown as { __prevQuad?: number[]; __prevMiss?: number; __trackRun?: number };
           let r = boxedDetector
             .unbox()
-            .detectFrame(yPlane.getPixelBuffer(), uBuf, vBuf, yPlane.width, yPlane.height, yPlane.bytesPerRow, uPlane?.bytesPerRow ?? 0, uPlane?.width ?? 0, uPlane?.height ?? 0, profileCode, memo.__prevQuad ?? []);
+            .detectFrame(yPlane.getPixelBuffer(), uBuf, vBuf, fw, fh, yPlane.bytesPerRow, uPlane?.bytesPerRow ?? 0, uPlane ? Math.ceil(fw / 2) : 0, uPlane ? Math.ceil(fh / 2) : 0, profileCode, memo.__prevQuad ?? []);
           // Tracking only bridges short gaps (blur): a page kept alive only by following last
           // frame's for more than ~4 frames without being found from scratch is dropped, so a
           // stale outline can't stick to the background when the phone moves away.
@@ -195,7 +202,7 @@ const LiveDocCamera = forwardRef<DocCameraHandle, Props>(function LiveDocCamera(
             };
           }
         } else {
-          const small = lumaToGray(new Uint8Array(yPlane.getPixelBuffer()), yPlane.width, yPlane.height, yPlane.bytesPerRow, DETECT_SIDE, 0);
+          const small = lumaToGray(new Uint8Array(yPlane.getPixelBuffer()), fw, fh, yPlane.bytesPerRow, DETECT_SIDE, 0);
           w = small.w;
           h = small.h;
           found = detectPageQuad(small.gray, w, h, profile);
