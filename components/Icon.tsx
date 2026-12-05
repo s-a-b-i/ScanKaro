@@ -1,7 +1,7 @@
 import { MaterialIcons } from '@expo/vector-icons';
 import { cssInterop } from 'nativewind';
 import { ComponentProps, useMemo } from 'react';
-import { StyleProp, ViewStyle } from 'react-native';
+import { Dimensions, StyleProp, ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 
 import { ALWAYS_FILLED, ICON_MAP, ICONSAX } from './icons/iconsaxData';
@@ -63,7 +63,14 @@ type IconProps = {
   color?: string;
 };
 
-export function Icon({ name, size = 24, className, filled, dim, color }: IconProps) {
+/**
+ * Icons are drawn a little under their nominal size, and smaller on narrow screens (a 360 dp
+ * wide phone gets about 85%), so rows and buttons keep their room on every phone.
+ */
+const ICON_SCALE = 0.94 * Math.min(1, Math.max(0.9, Dimensions.get('window').width / 400));
+
+export function Icon({ name, size: nominal = 24, className, filled, dim, color }: IconProps) {
+  const size = Math.round(nominal * ICON_SCALE);
   if (color && !className) return <Glyph name={name} size={size} color={color} filled={filled} dim={dim} />;
   // @ts-expect-error className is added by cssInterop above
   return <Glyph name={name} size={size} className={className} filled={filled} dim={dim} />;

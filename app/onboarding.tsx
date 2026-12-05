@@ -341,8 +341,9 @@ export default function OnboardingScreen() {
   // Layout: phone stage gets what's left after the text and buttons.
   const top = insets.top + 54;
   const bottomBlock = 24 + 50 + 22 + insets.bottom + 16; // dots, buttons, gaps
-  const copyH = 120;
-  const stageH = Math.max(260, height - top - bottomBlock - copyH);
+  // Room for the title and text: they wrap onto more lines on narrow phones.
+  const copyH = width < 380 ? 146 : 128;
+  const stageH = Math.max(200, height - top - bottomBlock - copyH);
   // Bigger than the stage on purpose: the bottom runs into the fade, like a phone held up to you.
   const phoneScale = Math.min((stageH * 1.12) / (PHONE_H * 1.12), (width * 0.9) / (PHONE_W * 1.25));
 

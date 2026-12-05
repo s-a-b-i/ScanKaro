@@ -17,6 +17,7 @@ import { Buffer } from 'buffer';
 import { File, Paths } from 'expo-file-system';
 
 import { DocumentCorners, Point } from './documentFrame';
+import { straightenedSize } from './pageAspect';
 import type { EnhanceFilter } from './enhance';
 import type { RgbaImage } from './opencvDocumentScan';
 import {
@@ -91,21 +92,16 @@ function homography(from: Point[], to: Point[]): number[] {
   return [a[0][8], a[1][8], a[2][8], a[3][8], a[4][8], a[5][8], a[6][8], a[7][8], 1];
 }
 
-const dist = (p: Point, q: Point) => Math.hypot(p.x - q.x, p.y - q.y);
-
 /**
  * Crops and straightens the page inside `corners` (image pixels) into a flat rectangle,
- * sized from the page's own edge lengths (capped at `maxSide`).
+ * sized to the page's true shape however slanted the photo (capped at `maxSide`).
  */
 export async function warpToFile(uri: string, corners: DocumentCorners, maxSide = 2000): Promise<SavedImage> {
   const image = await loadImage(uri);
   const { topLeft, topRight, bottomRight, bottomLeft } = corners;
 
-  let outW = Math.max(dist(topLeft, topRight), dist(bottomLeft, bottomRight));
-  let outH = Math.max(dist(topLeft, bottomLeft), dist(topRight, bottomRight));
-  const s = Math.min(1, maxSide / Math.max(outW, outH));
-  outW = Math.max(1, Math.round(outW * s));
-  outH = Math.max(1, Math.round(outH * s));
+  // The page's true shape, not its slanted look in the photo (see utils/pageAspect.ts).
+  const { width: outW, height: outH } = straightenedSize(topLeft, topRight, bottomRight, bottomLeft, image.width(), image.height(), maxSide);
 
   const matrix = homography(
     [topLeft, topRight, bottomRight, bottomLeft],

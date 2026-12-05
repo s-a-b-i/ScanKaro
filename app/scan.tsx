@@ -2,14 +2,16 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarcodeScanningResult, CameraView, scanFromURLAsync, useCameraPermissions } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ActivityIndicator, Alert, AppState, Image, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 
@@ -21,7 +23,7 @@ import { DocCamera, type DocCameraHandle, type LiveQuad } from '../components/sc
 import { LiveQuadOverlay } from '../components/scan/LiveQuadOverlay';
 import { BARCODE_TYPES, QrResultSheet } from '../components/scan/QrResultSheet';
 import { useScan } from '../context/ScanProvider';
-import { cropDocumentFromUri, getImageSizeFromUri } from '../utils/documentScan';
+import { cropDocumentFromUri, getImageSizeFromUri, liveToPhoto } from '../utils/documentScan';
 import { importFromGallery, prepareGalleryImage, type PreparedImport } from '../utils/galleryImport';
 import { composeIdCard } from '../utils/idCard';
 import { splitSpread } from '../utils/imageFiles';
@@ -31,7 +33,19 @@ import { addQrHistory, formatName } from '../utils/qr';
 import { parseCode, type Parsed } from '../utils/qrParse';
 import { formatStamp, stampImage } from '../utils/timestamp';
 import { goBackOr } from '../utils/navigation';
+import { QuadStabilizer } from '../utils/quadStabilizer';
+import type { DetectProfile } from '../utils/pageDetector';
+import { useViewSize } from '../utils/useViewSize';
 
+
+/** Which shapes the live detector looks for in each scan mode. */
+function detectProfile(mode: string): DetectProfile {
+  if (mode === 'id' || mode === 'passport' || mode === 'card') return 'card';
+  if (mode === 'receipt') return 'receipt';
+  if (mode === 'whiteboard' || mode === 'slides') return 'board';
+  if (mode === 'book') return 'book';
+  return 'page';
+}
 
 const SCAN_MODES = ['auto', 'single', 'batch', 'id', 'passport', 'card', 'qr', 'receipt', 'book', 'whiteboard', 'slides', 'timestamp', 'idphoto'] as const;
 type ScanMode = (typeof SCAN_MODES)[number];
@@ -46,18 +60,14 @@ export default function ScanScreen() {
     // "auto" (older links) is now Batch with Auto capture on.
     modeParam === 'auto'
       ? 'batch'
-      : modeParam && (SCAN_MODES as readonly string[]).includes(modeParam)
+      : modeParam === 'passport'
+        ? 'id'
+        : modeParam && (SCAN_MODES as readonly string[]).includes(modeParam)
         ? (modeParam as ScanMode)
         : 'single',
   );
   /** Keeps shooting: each page is cropped to its found edges and counted; Done opens Enhance. */
   const batchMode = mode === 'batch';
-  /**
-   * Auto capture (like Google's scanner): once the found page holds still, the photo is
-   * taken by itself. On by default; the Auto capture / Manual switch turns it off.
-   */
-  const [autoCapture, setAutoCapture] = useState(true);
-  const autoOn = autoCapture && AUTO_CAPTURE_MODES.includes(mode);
   const [importing, setImporting] = useState(false);
   const [busyMessage, setBusyMessage] = useState('Finding page edges…');
 
@@ -188,15 +198,32 @@ export default function ScanScreen() {
       return;
     }
 
-    // Crop opens zoomed onto the found page, with the frame on it; Next crops and straightens.
-    addPage(page.uri, page.corners);
-    // Receipts keep their Gray filter after the crop step.
-    router.push(mode === 'receipt' ? { pathname: '/crop', params: { filter: 'gray' } } : '/crop');
+    // Receipts keep their Gray filter; other pages open with Enhance (the default).
+    const filterParams = mode === 'receipt' ? { filter: 'gray' } : undefined;
+    if (page.corners) {
+      // Like a scanner app: straight to the finished page (cropped, straightened, filtered).
+      // The photo and corners stay with the page, so Crop (in Enhance) can still adjust them.
+      const uri = await cropDocumentFromUri(page.uri, page.corners);
+      if (source === 'camera') {
+        // The cut-out page appears on the camera screen while a scan line sweeps down it.
+        const size = await getImageSizeFromUri(uri);
+        sweep.set(0);
+        setShot((cur) => (cur ? { ...cur, page: { uri, w: size.width, h: size.height }, phase: 'scanning' } : cur));
+        sweep.set(withTiming(1, { duration: reduced ? 0 : 850, easing: Easing.inOut(Easing.quad) }));
+        await pause(950);
+      }
+      addPage(uri, null, { uri: page.uri, corners: page.corners });
+      router.push({ pathname: '/enhance', params: filterParams });
+      return;
+    }
+    // No page found: let the user place the corners.
+    addPage(page.uri, null);
+    router.push(filterParams ? { pathname: '/crop', params: filterParams } : '/crop');
   };
 
   const handleImportFromGallery = async () => {
     if (importing) return;
-    if (mode === 'id') {
+    if (idTwoSided) {
       // Pick the front, then the back.
       const photos = await pickImages(2);
       if (photos.length === 0) return;
@@ -208,7 +235,7 @@ export default function ScanScreen() {
       try {
         const cards = [];
         for (const photo of photos.slice(0, 2)) {
-          const prepared = await prepareGalleryImage(photo);
+          const prepared = await prepareGalleryImage(photo, { profile: scanProfile });
           cards.push(prepared.corners ? await cropDocumentFromUri(prepared.uri, prepared.corners) : prepared.uri);
         }
         setImporting(false);
@@ -222,7 +249,7 @@ export default function ScanScreen() {
     }
     try {
       // Opens the gallery directly, then finds the page edges in the chosen photo.
-      const page = await importFromGallery(() => setImporting(true));
+      const page = await importFromGallery(() => setImporting(true), { profile: scanProfile });
       if (!page) return;
       await handlePage(page, 'gallery');
     } catch (error) {
@@ -279,26 +306,66 @@ export default function ScanScreen() {
   const [qrResult, setQrResult] = useState<Parsed | null>(null);
   const qrLocked = useRef(false);
   const reduced = useReducedMotion();
-  const { width: W, height: H } = useWindowDimensions();
+  // Size of the view the camera fills (not the window: see utils/useViewSize.ts).
+  const { width: W, height: H, onLayout: onRootLayout } = useViewSize();
 
   // Live page outline (every mode except QR and ID photo), in screen points.
   const [livePoints, setLivePoints] = useState<{ x: number; y: number }[] | null>(null);
   const lastLive = useRef<LiveQuad | null>(null);
+  /** The outline as last drawn (screen points), for smoothing the next one. */
+  const stabilizer = useRef<QuadStabilizer | null>(null);
+  const smoothed = useRef<{ x: number; y: number }[] | null>(null);
+  /** Outline tint progress (kept at 0: photos are taken with the shutter only). */
   const autoProgress = useSharedValue(0);
-  const stableSince = useRef(0);
-  const prevPoints = useRef<{ x: number; y: number }[] | null>(null);
-  /** Auto: the outline of the last auto-captured page; the next auto shot needs a new page. */
-  const lastAutoShot = useRef<{ x: number; y: number }[] | null>(null);
-  const lostSinceShot = useRef(true);
-  /** Frames in a row without a page: the outline hides (and Auto re-arms) only after a few. */
+  /** Frames in a row without a page: the outline hides only after a few. */
   const misses = useRef(0);
-  const autoBusy = useRef(false);
-  const captureRef = useRef<() => Promise<void>>(async () => {});
 
-  const group = GROUP_OF[mode];
   /** Modes whose intro was dismissed in this visit. */
   const [introDone, setIntroDone] = useState<Partial<Record<ScanMode, boolean>>>({});
-  const showIntro = !!INTRO[mode] && !introDone[mode] && !shot;
+  /**
+   * Everyday tabs (Document, Batch) explain themselves only the first time ever; that is kept
+   * on the phone. Null while it is being read, so the card does not flash up and away.
+   */
+  const [seenOnce, setSeenOnce] = useState<Partial<Record<ScanMode, boolean>> | null>(null);
+  useEffect(() => {
+    let alive = true;
+    AsyncStorage.multiGet(ONCE_INTROS.map((m) => INTRO_SEEN_KEY + m))
+      .then((rows) => {
+        if (!alive) return;
+        const seen: Partial<Record<ScanMode, boolean>> = {};
+        rows.forEach(([k, v]) => {
+          if (v) seen[k.slice(INTRO_SEEN_KEY.length) as ScanMode] = true;
+        });
+        setSeenOnce(seen);
+      })
+      .catch(() => alive && setSeenOnce({}));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const onceMode = ONCE_INTROS.includes(mode);
+  const showIntro = !!INTRO[mode] && !introDone[mode] && !shot && (!onceMode || (seenOnce !== null && !seenOnce[mode]));
+  const dismissIntro = () => {
+    setIntroDone((d) => ({ ...d, [mode]: true }));
+    if (onceMode) {
+      setSeenOnce((s) => ({ ...(s ?? {}), [mode]: true }));
+      AsyncStorage.setItem(INTRO_SEEN_KEY + mode, '1').catch(() => {});
+    }
+  };
+  /** ID card tab: which kind of card the example and the copy are for. */
+  const [idKind, setIdKind] = useState<IdKind>(() => (modeParam === 'passport' ? 'passport' : 'id'));
+  /** ID tab: front and back (cards), or one side (General, Certificate). */
+  const idTwoSided = mode === 'id' && (ID_KINDS.find((k) => k.kind === idKind)?.sides ?? 2) === 2;
+  /** A certificate is a page, not a card: look for a page and frame it as A4. */
+  const idTall = mode === 'id' && (idKind === 'certificate' || idKind === 'passport');
+  const scanProfile: DetectProfile = idTall ? 'page' : detectProfile(mode);
+  /** The new tab's icon and name, shown briefly over the camera when switching tabs. */
+  const [modeFlash, setModeFlash] = useState<{ mode: ScanMode; n: number } | null>(null);
+  useEffect(() => {
+    if (!modeFlash) return;
+    const t = setTimeout(() => setModeFlash(null), 650);
+    return () => clearTimeout(t);
+  }, [modeFlash]);
   const masked = MASKED.includes(mode);
 
   // Preview fades up from black once the camera delivers frames (the screen opens on black).
@@ -319,12 +386,12 @@ export default function ScanScreen() {
   const bottomSpace = Math.max(insets.bottom, 14) + 238;
   const frame = useMemo(() => {
     const availH = H - topSpace - bottomSpace;
-    const ratio = mode === 'idphoto' ? idSize.heightMm / idSize.widthMm : FRAME_RATIO[mode];
+    const ratio = mode === 'idphoto' ? idSize.heightMm / idSize.widthMm : idTall ? 1.414 : FRAME_RATIO[mode];
     const maxW = W * (mode === 'qr' ? 0.66 : mode === 'receipt' ? 0.62 : 0.84);
     const w = Math.min(maxW, (availH * 0.86) / ratio, mode === 'qr' ? 270 : 9999);
     const h = w * ratio;
     return { x: (W - w) / 2, y: topSpace + (availH - h) / 2, w, h };
-  }, [H, W, bottomSpace, mode, topSpace, idSize]);
+  }, [H, W, bottomSpace, mode, topSpace, idSize, idTall]);
 
   // QR: the frame moves onto the code that was found, then the result opens.
   const qrX = useSharedValue(frame.x);
@@ -395,6 +462,10 @@ export default function ScanScreen() {
   const outline = useSharedValue(0);
   const outlineStyle = useAnimatedStyle(() => ({ opacity: outline.get(), transform: [{ scale: 1.04 - 0.04 * outline.get() }] }));
   const fly = useSharedValue(0);
+  // Scan-line sweep over the finished page (0 = top, 1 = bottom).
+  const sweep = useSharedValue(0);
+  const sweepFillStyle = useAnimatedStyle(() => ({ height: `${sweep.get() * 100}%` }));
+  const sweepLineStyle = useAnimatedStyle(() => ({ top: `${sweep.get() * 100}%`, opacity: sweep.get() < 0.98 ? 1 : 0 }));
   const shotStyle = useAnimatedStyle(() => {
     const f = fly.get();
     // Batch: the page shrinks into the page counter at the bottom right.
@@ -428,17 +499,39 @@ export default function ScanScreen() {
       fly.set(0);
       setShot({ uri: photo.uri, w: photo.width, h: photo.height, points: null, phase: 'finding' });
 
+      // The outline seen at the shutter, on the photo: the photo's page is searched from it
+      // (same page, its corners then pinned on the sharp photo) with this tab's page type.
+      const live = liveAtShot
+        ? liveToPhoto(liveAtShot.points, { w: liveAtShot.frameW, h: liveAtShot.frameH }, photo, { W, H })
+        : null;
       let page: PreparedImport;
       try {
-        page = await prepareGalleryImage(photo.uri);
+        page = await prepareGalleryImage(photo.uri, { profile: scanProfile, live });
       } catch {
         page = { uri: photo.uri, corners: null };
       }
-      if (!page.corners && liveAtShot) {
-        // Photo and live frames see the same view (both 4:3): reuse the live outline.
+      if (!page.corners && live) {
         const size = await getImageSizeFromUri(page.uri);
-        const [tl, tr, br, bl] = liveAtShot.points.map((p) => ({ x: p.x * size.width, y: p.y * size.height }));
+        const [tl, tr, br, bl] = live.map((p) => ({ x: p.x * size.width, y: p.y * size.height }));
         page = { ...page, corners: { topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl } };
+      }
+      if (!page.corners && mode === 'id') {
+        // A card whose edges cannot be seen (a pale card on white paper): it was lined up in the
+        // guide frame, so the frame is the crop. The preview fills the screen ("cover").
+        const size = await getImageSizeFromUri(page.uri);
+        const s = Math.max(W / size.width, H / size.height);
+        const ox = (size.width * s - W) / 2;
+        const oy = (size.height * s - H) / 2;
+        const at = (x: number, y: number) => ({ x: (x + ox) / s, y: (y + oy) / s });
+        page = {
+          ...page,
+          corners: {
+            topLeft: at(frame.x, frame.y),
+            topRight: at(frame.x + frame.w, frame.y),
+            bottomRight: at(frame.x + frame.w, frame.y + frame.h),
+            bottomLeft: at(frame.x, frame.y + frame.h),
+          },
+        };
       }
 
       // Show the found page on the frozen photo (working-image pixels -> screen, "cover" fit).
@@ -460,7 +553,7 @@ export default function ScanScreen() {
         await pause(300);
       }
 
-      if (mode === 'id') {
+      if (idTwoSided) {
         const side = page.corners ? await cropDocumentFromUri(page.uri, page.corners) : page.uri;
         if (!idFront) {
           setIdFront(side);
@@ -491,24 +584,19 @@ export default function ScanScreen() {
       setCapturing(false);
     }
   };
-  captureRef.current = capture;
 
-  /**
-   * Each live detection: move the outline, and in Auto, capture once the page has held
-   * still for a moment (a white line runs around the outline meanwhile). After an auto
-   * shot, the next one waits for a different page (or the page leaving the view).
-   */
+  /** Each live detection: moves the steadied outline onto the page. */
   const onLiveQuad = useCallback(
     (quad: LiveQuad | null) => {
       if (!quad) {
         // One missed frame is normal (motion blur); only a run of misses means the page left.
         misses.current++;
-        if (misses.current < 4) return;
+        // ~20 detections a second: hold through a few blurry frames (~0.3 s) before hiding.
+        if (misses.current < 6) return;
         lastLive.current = null;
+        smoothed.current = null;
+        stabilizer.current?.reset();
         setLivePoints(null);
-        prevPoints.current = null;
-        lostSinceShot.current = true;
-        autoProgress.set(withTiming(0, { duration: 160 }));
         return;
       }
       misses.current = 0;
@@ -516,55 +604,40 @@ export default function ScanScreen() {
       const s = Math.max(W / quad.frameW, H / quad.frameH);
       const ox = (W - quad.frameW * s) / 2;
       const oy = (H - quad.frameH * s) / 2;
-      const pts = quad.points.map((p) => ({ x: p.x * quad.frameW * s + ox, y: p.y * quad.frameH * s + oy }));
+      // The frame fills the preview ("cover"): same scale, centred.
+      const raw = quad.points.map((p) => ({ x: p.x * quad.frameW * s + ox, y: p.y * quad.frameH * s + oy }));
+      // Steady but responsive: one-frame shape flickers are dropped, jitter is filtered
+      // strongly when still and barely when moving (utils/quadStabilizer.ts).
+      if (!stabilizer.current) stabilizer.current = new QuadStabilizer(W);
+      const pts = stabilizer.current.push(raw, Date.now());
+      if (!pts) return;
+      smoothed.current = pts;
       setLivePoints(pts);
-      if (!autoOn) return;
-
-      const now = Date.now();
-      const moved = (a: { x: number; y: number }[] | null, b: { x: number; y: number }[]) =>
-        a ? Math.max(...b.map((p, i) => Math.hypot(p.x - a[i].x, p.y - a[i].y))) : Infinity;
-      if (moved(prevPoints.current, pts) > W * 0.025 || quad.score < 0.45) stableSince.current = now;
-      prevPoints.current = pts;
-      const samePage = !lostSinceShot.current && moved(lastAutoShot.current, pts) < W * 0.12;
-      if (samePage) {
-        autoProgress.set(0);
-        return;
-      }
-      const held = (now - stableSince.current) / AUTO_HOLD_MS;
-      autoProgress.set(withTiming(Math.min(1, held), { duration: 120 }));
-      if (held >= 1 && !autoBusy.current) {
-        autoBusy.current = true;
-        lastAutoShot.current = pts;
-        lostSinceShot.current = false;
-        stableSince.current = now;
-        void captureRef.current().finally(() => {
-          autoBusy.current = false;
-        });
-      }
     },
-    [H, W, autoProgress, autoOn],
+    [H, W],
   );
 
   // Selected mode stays centred in the strip.
   const stripRef = useRef<ScrollView>(null);
   const itemX = useRef<Record<string, { x: number; w: number }>>({});
   useEffect(() => {
-    const it = itemX.current[group.key];
+    const it = itemX.current[mode];
     if (it) stripRef.current?.scrollTo({ x: Math.max(0, it.x + it.w / 2 - W / 2), animated: !reduced });
-  }, [group.key, reduced, W]);
+  }, [mode, reduced, W]);
 
   const selectMode = (next: ScanMode) => {
     if (next === mode) return;
     const apply = () => {
       setLivePoints(null);
       lastLive.current = null;
-      lastAutoShot.current = null;
-      autoProgress.set(0);
+      smoothed.current = null;
+      stabilizer.current?.reset();
       setFacing(next === 'idphoto' ? 'front' : 'back');
       setIdFront(null);
       setQrResult(null);
       qrLocked.current = false;
       setMode(next);
+      setModeFlash((f) => ({ mode: next, n: (f?.n ?? 0) + 1 }));
     };
     if (pageCount > 0 || idFront) {
       Alert.alert('Change mode?', 'Pages you captured in this mode will be discarded.', [
@@ -583,24 +656,23 @@ export default function ScanScreen() {
     apply();
   };
 
-  const subs = group.subs;
-  const groups = GROUPS;
   const hint =
-    mode === 'id'
-      ? idFront
-        ? 'Now the back of the card'
-        : 'Point at the front of the card'
-      : autoOn && (mode === 'single' || mode === 'batch')
-        ? mode === 'batch'
-          ? 'Hold steady on each page, then tap Done'
-          : 'Hold steady: the page is taken by itself'
-        : MODE_HINT[mode];
+    mode !== 'id'
+      ? MODE_HINT[mode]
+      : idKind === 'certificate'
+        ? 'Rotate your device and fit the document into the borders'
+        : !idTwoSided
+          ? 'Fit it into the borders'
+          : idFront
+            ? 'Turn the card over: now the back'
+            : 'Fit the front of the card into the borders';
+  const idKindLabel = ID_KINDS.find((k) => k.kind === idKind)?.label ?? 'ID Card';
   const canUseCamera = !!permission?.granted;
   const batchCount = batchMode ? pageCount : 0;
   const flashInfo = FLASH[flash];
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#05090D' }}>
+    <View style={{ flex: 1, backgroundColor: '#05090D' }} onLayout={onRootLayout}>
       <LoadingOverlay visible={importing && !shot} message={busyMessage} />
 
       {/* Live preview */}
@@ -615,7 +687,7 @@ export default function ScanScreen() {
               enableTorch={flash === 'torch'}
               onCameraReady={() => setCameraReady(true)}
               barcodeScannerSettings={BARCODE_SETTINGS}
-              onBarcodeScanned={!qrResult ? onBarcode : undefined}
+              onBarcodeScanned={!qrResult && !showIntro ? onBarcode : undefined}
             />
           ) : (
             <DocCamera
@@ -624,6 +696,7 @@ export default function ScanScreen() {
               facing={facing}
               flash={flash}
               detect={mode !== 'idphoto' && !shot && !showIntro && !capturing}
+              profile={scanProfile}
               onQuad={onLiveQuad}
               onReady={() => setCameraReady(true)}
             />
@@ -652,6 +725,31 @@ export default function ScanScreen() {
         </Appear>
       ) : null}
 
+      {/* ID tab: where the card goes, which side, and what kind (CamScanner-style) */}
+      {canUseCamera && mode === 'id' && !shot && !showIntro ? (
+        <Appear key={`idframe-${idKind}-${idFront ? 'b' : 'f'}`} from="zoom" duration={260} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <View style={{ position: 'absolute', left: frame.x, top: frame.y, width: frame.w, height: frame.h, alignItems: 'center', justifyContent: 'center' }}>
+            <Corners size={34} thick={4} />
+            {idKind === 'passport' ? <PassportGuide w={frame.w} h={frame.h} /> : null}
+            {idTwoSided ? (
+              <Text className="font-inter-bold text-[30px] text-[#ffffff]" style={{ opacity: 0.85, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 8 }}>
+                {idFront ? 'Back' : 'Front'}
+              </Text>
+            ) : null}
+          </View>
+          <View style={{ position: 'absolute', left: 0, right: 0, top: frame.y + frame.h + 14, alignItems: 'center' }}>
+            <View className="flex-row items-center gap-1.5 overflow-hidden rounded-full px-3.5 py-1.5">
+              <GlassBackground radius={16} variant="media" />
+              <Icon name={idKind === 'certificate' ? 'description' : idKind === 'passport' ? 'book' : 'badge'} size={15} dim={false} className="text-[#ffffff]" />
+              <Text className="font-inter-semibold text-[13px] text-[#ffffff]">
+                {idKindLabel}
+                {idTwoSided ? (idFront ? '  ·  2 of 2' : '  ·  1 of 2') : ''}
+              </Text>
+            </View>
+          </View>
+        </Appear>
+      ) : null}
+
       {!canUseCamera ? (
         <Appear from="fade" duration={260} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingBottom: 150 }]}>
           <View className="mb-5 h-20 w-20 items-center justify-center rounded-3xl" style={{ backgroundColor: 'rgba(98,192,242,0.16)' }}>
@@ -676,7 +774,9 @@ export default function ScanScreen() {
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, shotStyle]}>
           <Image source={{ uri: shot.uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5,9,13,0.25)' }]} />
-          {shot.points ? (
+          {shot.page ? (
+            <ScannedPage page={shot.page} width={W} height={H} fillStyle={sweepFillStyle} lineStyle={sweepLineStyle} />
+          ) : shot.points ? (
             <Animated.View style={[StyleSheet.absoluteFill, outlineStyle]}>
               <Svg width={W} height={H}>
                 <Polygon
@@ -698,29 +798,60 @@ export default function ScanScreen() {
               {shot.phase === 'finding' ? (
                 <ActivityIndicator size="small" color="#FFFFFF" />
               ) : (
-                <Icon name={shot.phase === 'found' ? 'check-circle' : 'crop-free'} size={18} dim={false} className="text-[#ffffff]" />
+                <Icon name={shot.phase === 'found' || shot.phase === 'scanning' ? 'check-circle' : 'crop-free'} size={18} dim={false} className="text-[#ffffff]" />
               )}
               <Text className="font-inter-semibold text-[14px] text-[#ffffff]">
-                {shot.phase === 'finding' ? 'Finding the page…' : shot.phase === 'found' ? 'Page found' : 'Adjust the edges next'}
+                {shot.phase === 'finding' ? 'Finding the page…' : shot.phase === 'found' ? 'Page found' : shot.phase === 'scanning' ? 'Scanning…' : 'Adjust the edges next'}
               </Text>
             </View>
           </View>
         </Animated.View>
       ) : null}
 
-      {/* Feature intro (ID copies, passport, business card, timestamp), CamScanner-style */}
+      {/* Feature intro for every tab: an example, what you get, then the camera (CamScanner-style) */}
       {showIntro && canUseCamera ? (
-        <Appear key={`intro-${mode}`} from="fade" duration={260} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5,9,13,0.55)' }]}>
-          <View style={{ flex: 1, paddingTop: topSpace, paddingBottom: bottomSpace, paddingHorizontal: 24, alignItems: 'center', justifyContent: 'center' }}>
-            <Appear key={`art-${mode}`} from="zoom" duration={320}>
-              <IntroArt mode={mode} />
+        <Appear key={`intro-${mode}`} from="fade" duration={260} style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5,9,13,0.62)' }]}>
+          <ScrollView
+            style={{ flex: 1, marginTop: topSpace, marginBottom: bottomSpace }}
+            contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, paddingVertical: 8, alignItems: 'center', justifyContent: 'center' }}
+            showsVerticalScrollIndicator={false}
+          >
+            <Appear key={`art-${mode}-${mode === 'id' ? idKind : ''}`} from="zoom" duration={320}>
+              <IntroArt mode={mode} idKind={idKind} maxH={Math.min(290, (H - topSpace - bottomSpace) * 0.48)} />
             </Appear>
-            <Text className="mt-5 text-center font-inter-bold text-[19px] text-[#ffffff]">{INTRO[mode]?.title}</Text>
-            <Text className="mt-1.5 text-center font-inter text-[14px] leading-[20px]" style={{ color: 'rgba(255,255,255,0.78)' }}>
-              {INTRO[mode]?.text}
+            <Text className="mt-5 text-center font-inter-bold text-[19px] text-[#ffffff]">
+              {mode === 'id' ? ID_KINDS.find((k) => k.kind === idKind)?.title : INTRO[mode]?.title}
             </Text>
+            <Text className="mt-1.5 text-center font-inter text-[14px] leading-[20px]" style={{ color: 'rgba(255,255,255,0.78)' }}>
+              {mode === 'id' ? ID_KINDS.find((k) => k.kind === idKind)?.text : INTRO[mode]?.text}
+            </Text>
+            {mode === 'id' ? (
+              // Which card: the example and the copy follow; Passport opens its own tab.
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 14, flexGrow: 0, alignSelf: 'stretch' }} contentContainerStyle={{ gap: 8, paddingHorizontal: 2 }}>
+                {ID_KINDS.map((k) => {
+                  const on = k.kind === idKind;
+                  return (
+                    <Pressable
+                      key={k.kind}
+                      onPress={() => {
+                        setIdKind(k.kind);
+                        setIdFront(null);
+                      }}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: on }}
+                      className="h-10 justify-center rounded-xl px-3.5"
+                      style={{ backgroundColor: on ? '#FFFFFF' : 'rgba(255,255,255,0.14)' }}
+                    >
+                      <Text className="font-inter-semibold text-[13px]" style={{ color: on ? '#135C9B' : '#FFFFFF' }}>
+                        {k.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
             <PressScale
-              onPress={() => setIntroDone((d) => ({ ...d, [mode]: true }))}
+              onPress={dismissIntro}
               accessibilityRole="button"
               scale={0.97}
               wrapperStyle={{ alignSelf: 'stretch', marginTop: 18 }}
@@ -734,6 +865,19 @@ export default function ScanScreen() {
               />
               <Text className="font-inter-semibold text-[16px] text-[#ffffff]">{INTRO[mode]?.cta}</Text>
             </PressScale>
+          </ScrollView>
+        </Appear>
+      ) : null}
+
+      {/* Switching tabs: the new tab's icon and name over the camera for a moment */}
+      {modeFlash && !showIntro && canUseCamera && !shot ? (
+        <Appear key={`flash-${modeFlash.n}`} from="fade" duration={160} pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', paddingBottom: bottomSpace - topSpace }]}>
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(5,9,13,0.5)' }]} />
+          <View className="items-center">
+            <View className="h-14 w-14 items-center justify-center rounded-2xl" style={{ backgroundColor: 'rgba(98,192,242,0.2)' }}>
+              <Icon name={TAB_ICON[modeFlash.mode]} size={30} dim={false} className="text-[#ffffff]" />
+            </View>
+            <Text className="mt-2 font-inter-semibold text-[16px] text-[#ffffff]">{TABS.find((t) => t.mode === modeFlash.mode)?.label}</Text>
           </View>
         </Appear>
       ) : null}
@@ -790,9 +934,9 @@ export default function ScanScreen() {
       <Appear duration={340} style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 14) + 6 }]}>
         <LinearGradient colors={['rgba(5,9,13,0)', 'rgba(5,9,13,0.85)', 'rgba(5,9,13,0.97)']} style={StyleSheet.absoluteFill} />
 
-        {/* Sub-options of the current mode: one connected switch (e.g. Single | Batch) */}
-        <View style={{ height: 50, alignItems: 'center', justifyContent: 'center' }}>
-          {mode === 'idphoto' ? (
+        {/* ID photo only: the photo size. Every other mode is a single tab below. */}
+        {mode === 'idphoto' ? (
+          <View style={{ height: 50, alignItems: 'center', justifyContent: 'center' }}>
             <Appear key="sizes" from="fade" duration={200}>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
                 {ID_PHOTO_SIZES.map((z) => {
@@ -817,23 +961,10 @@ export default function ScanScreen() {
                 })}
               </ScrollView>
             </Appear>
-          ) : subs.length > 1 || AUTO_CAPTURE_MODES.includes(mode) ? (
-            <Appear key={group.key} from="fade" duration={200} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              {subs.length > 1 ? <SegmentedSwitch options={subs} value={mode} onChange={(m) => selectMode(m)} /> : null}
-              {AUTO_CAPTURE_MODES.includes(mode) ? (
-                <AutoCaptureSwitch
-                  on={autoCapture}
-                  onChange={(on) => {
-                    setAutoCapture(on);
-                    autoProgress.set(0);
-                  }}
-                />
-              ) : null}
-            </Appear>
-          ) : null}
-        </View>
+          </View>
+        ) : null}
 
-        {/* Modes: text strip, the active one in sky blue with a small bar above */}
+        {/* Modes: one row of tabs, the active one in sky blue with a small bar above */}
         <ScrollView
           ref={stripRef}
           horizontal
@@ -841,17 +972,17 @@ export default function ScanScreen() {
           style={{ marginTop: 8 }}
           contentContainerStyle={{ paddingHorizontal: W / 2 - 40, alignItems: 'center', gap: 4 }}
         >
-          {groups.map((g) => {
-            const on = g.key === group.key;
+          {TABS.map((g) => {
+            const on = g.mode === mode;
             return (
               <Pressable
-                key={g.key}
+                key={g.mode}
                 onLayout={(e) => {
                   const { x, width: w } = e.nativeEvent.layout;
-                  itemX.current[g.key] = { x, w };
+                  itemX.current[g.mode] = { x, w };
                   if (on) stripRef.current?.scrollTo({ x: Math.max(0, x + w / 2 - W / 2), animated: false });
                 }}
-                onPress={() => selectMode(g.subs[0].mode)}
+                onPress={() => selectMode(g.mode)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
                 className="h-11 items-center justify-center px-3"
@@ -891,17 +1022,11 @@ export default function ScanScreen() {
               onPress={() => void capture()}
               disabled={!canUseCamera}
               accessibilityRole="button"
-              accessibilityLabel={autoOn ? 'Take photo now (Auto capture also takes it by itself)' : mode === 'id' && idFront ? 'Take the back side' : 'Take photo'}
+              accessibilityLabel={idTwoSided && idFront ? 'Take the back side' : 'Take photo'}
               scale={0.9}
               style={[styles.shutterRing, !canUseCamera && { opacity: 0.4 }]}
             >
-              <View style={styles.shutterInner}>
-                {capturing ? (
-                  <ActivityIndicator color="#1F84CB" />
-                ) : autoOn ? (
-                  <Icon name="auto-awesome" size={26} dim={false} className="text-primary" />
-                ) : null}
-              </View>
+              <View style={styles.shutterInner}>{capturing ? <ActivityIndicator color="#1F84CB" /> : null}</View>
             </PressScale>
           )}
 
@@ -948,13 +1073,62 @@ export default function ScanScreen() {
 // Guides
 // ---------------------------------------------------------------------------
 
+/**
+ * The finished page on the camera screen right after a shot: centred over a dimmed view, with
+ * a cyan scan line sweeping down it (CamScanner-style) before Enhance opens.
+ */
+function ScannedPage({
+  page,
+  width,
+  height,
+  fillStyle,
+  lineStyle,
+}: {
+  page: { uri: string; w: number; h: number };
+  width: number;
+  height: number;
+  fillStyle: ReturnType<typeof useAnimatedStyle>;
+  lineStyle: ReturnType<typeof useAnimatedStyle>;
+}) {
+  const s = Math.min((width * 0.84) / page.w, (height * 0.62) / page.h);
+  const pw = page.w * s;
+  const ph = page.h * s;
+  return (
+    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(5,9,13,0.6)' }]}>
+      <View style={{ width: pw, height: ph, marginTop: -height * 0.06, borderRadius: 4, overflow: 'hidden', backgroundColor: '#FFFFFF' }}>
+        <Image source={{ uri: page.uri }} style={{ width: pw, height: ph }} resizeMode="stretch" />
+        <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: 'rgba(98,192,242,0.16)' }, fillStyle]} />
+        <Animated.View
+          style={[
+            {
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              height: 3,
+              marginTop: -1.5,
+              backgroundColor: '#62C0F2',
+              shadowColor: '#62C0F2',
+              shadowOpacity: 0.9,
+              shadowRadius: 8,
+              elevation: 6,
+            },
+            lineStyle,
+          ]}
+        />
+      </View>
+    </View>
+  );
+}
+
 type Shot = {
   uri: string;
   w: number;
   h: number;
   /** Found page corners in screen points (TL, TR, BR, BL), or null while finding. */
   points: { x: number; y: number }[] | null;
-  phase: 'finding' | 'found' | 'none';
+  /** The cut-out, straightened page, shown while it is "scanned". */
+  page?: { uri: string; w: number; h: number };
+  phase: 'finding' | 'found' | 'scanning' | 'none';
 };
 
 /** Constant so the camera session is not rebuilt; reading is switched by the handler. */
@@ -970,49 +1144,44 @@ const FLASH: Record<FlashSetting, { label: string; icon: IconName }> = {
 };
 
 type IconName = ComponentProps<typeof Icon>['name'];
-type Group = { key: string; label: string; subs: { mode: ScanMode; label: string; icon: IconName }[] };
-
-/** Main modes along the bottom; sub-options appear above the shutter. */
-const GROUPS: Group[] = [
-  {
-    key: 'docs',
-    label: 'Docs',
-    subs: [
-      { mode: 'single', label: 'Single', icon: 'description' },
-      { mode: 'batch', label: 'Batch', icon: 'filter-none' },
-    ],
-  },
-  {
-    key: 'ids',
-    label: 'ID & cards',
-    subs: [
-      { mode: 'id', label: 'ID card', icon: 'badge' },
-      { mode: 'passport', label: 'Passport', icon: 'menu-book' },
-      { mode: 'card', label: 'Business card', icon: 'contact-page' },
-    ],
-  },
-  { key: 'qr', label: 'QR & barcode', subs: [{ mode: 'qr', label: 'QR & barcode', icon: 'qr-code-scanner' }] },
-  { key: 'book', label: 'Book', subs: [{ mode: 'book', label: 'Book', icon: 'menu-book' }] },
-  { key: 'receipt', label: 'Receipt', subs: [{ mode: 'receipt', label: 'Receipt', icon: 'receipt-long' }] },
-  {
-    key: 'board',
-    label: 'Board',
-    subs: [
-      { mode: 'whiteboard', label: 'Whiteboard', icon: 'developer-board' },
-      { mode: 'slides', label: 'Slides', icon: 'slideshow' },
-    ],
-  },
-  { key: 'timestamp', label: 'Timestamp', subs: [{ mode: 'timestamp', label: 'Timestamp', icon: 'schedule' }] },
-  { key: 'idphoto', label: 'ID photo', subs: [{ mode: 'idphoto', label: 'ID photo', icon: 'face' }] },
+/**
+ * Scan modes, one row of tabs along the bottom (no second row). Each sets the shape the live
+ * outline looks for (utils/pageDetector.ts profiles), so cards, receipts and boards are found
+ * edge to edge like pages.
+ */
+const TABS: { mode: ScanMode; label: string }[] = [
+  { mode: 'single', label: 'Document' },
+  { mode: 'batch', label: 'Batch' },
+  { mode: 'id', label: 'ID & cards' },
+  { mode: 'card', label: 'Business card' },
+  { mode: 'receipt', label: 'Receipt' },
+  { mode: 'qr', label: 'QR code' },
+  { mode: 'book', label: 'Book' },
+  { mode: 'whiteboard', label: 'Whiteboard' },
+  { mode: 'slides', label: 'Slides' },
+  { mode: 'timestamp', label: 'Timestamp' },
+  { mode: 'idphoto', label: 'ID photo' },
 ];
 
-const GROUP_OF = Object.fromEntries(GROUPS.flatMap((g) => g.subs.map((s) => [s.mode, g]))) as Record<ScanMode, Group>;
+/** Icon per tab, shown when switching to it. */
+const TAB_ICON: Record<ScanMode, IconName> = {
+  auto: 'document-scanner',
+  single: 'description',
+  batch: 'collections',
+  id: 'badge',
+  card: 'contact-page',
+  passport: 'book',
+  receipt: 'receipt-long',
+  qr: 'qr-code-scanner',
+  book: 'menu-book',
+  whiteboard: 'draw',
+  slides: 'slideshow',
+  timestamp: 'schedule',
+  idphoto: 'portrait',
+};
 
 /** Modes that still show a frame: the QR target and the ID photo's head-and-shoulders area. */
 const MASKED: ScanMode[] = ['qr', 'idphoto'];
-
-/** Auto captures once the page has held still this long. */
-const AUTO_HOLD_MS = 900;
 
 /** Guide frame height / width per mode. */
 const FRAME_RATIO: Record<ScanMode, number> = {
@@ -1048,78 +1217,6 @@ const MODE_HINT: Record<ScanMode, string> = {
   idphoto: 'Head inside the outline, shoulders in view',
 };
 
-/** Modes that show a live page outline, so Auto capture can take the photo by itself. */
-const AUTO_CAPTURE_MODES: ScanMode[] = ['single', 'batch', 'id', 'passport', 'card', 'receipt', 'book', 'whiteboard', 'slides', 'timestamp'];
-
-/** Auto capture on / off, the way Google's scanner offers it. */
-function AutoCaptureSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <Pressable
-      onPress={() => onChange(!on)}
-      accessibilityRole="switch"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel="Auto capture"
-      accessibilityHint={on ? 'The photo is taken by itself when the page holds still' : 'Tap the shutter to take the photo'}
-      className="active:opacity-80"
-      style={{
-        height: 42,
-        paddingHorizontal: 14,
-        borderRadius: 999,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        backgroundColor: on ? '#FFFFFF' : 'rgba(255,255,255,0.14)',
-      }}
-    >
-      <Icon name={on ? 'auto-awesome' : 'touch-app'} size={15} dim={false} color={on ? '#1F84CB' : '#FFFFFF'} />
-      <Text className="font-inter-semibold text-[13px]" style={{ color: on ? '#10233A' : 'rgba(255,255,255,0.9)' }}>
-        {on ? 'Auto capture' : 'Manual'}
-      </Text>
-    </Pressable>
-  );
-}
-
-/** Connected options with a white pill that slides to the selected one. */
-function SegmentedSwitch({
-  options,
-  value,
-  onChange,
-}: {
-  options: { mode: ScanMode; label: string; icon: IconName }[];
-  value: ScanMode;
-  onChange: (m: ScanMode) => void;
-}) {
-  const SEG = options.length === 2 ? 108 : 112;
-  const index = Math.max(0, options.findIndex((o) => o.mode === value));
-  const x = useSharedValue(index * SEG);
-  useEffect(() => {
-    x.set(withTiming(index * SEG, { duration: 220, easing: EASE_OUT }));
-  }, [index, SEG, x]);
-  const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
-  return (
-    <View style={{ flexDirection: 'row', padding: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)' }}>
-      <Animated.View style={[{ position: 'absolute', left: 4, top: 4, bottom: 4, width: SEG, borderRadius: 999, backgroundColor: '#FFFFFF' }, pill]} />
-      {options.map((o) => {
-        const on = o.mode === value;
-        return (
-          <Pressable
-            key={o.mode}
-            onPress={() => onChange(o.mode)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: on }}
-            style={{ width: SEG, height: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
-          >
-            <Icon name={o.icon} size={15} dim={!on} color={on ? '#10233A' : '#FFFFFF'} />
-            <Text className="font-inter-semibold text-[13px]" numberOfLines={1} style={{ color: on ? '#10233A' : 'rgba(255,255,255,0.85)' }}>
-              {o.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 /** Darkens everything outside the frame (a rounded window). */
 function FrameMask({ W, H, frame, radius }: { W: number; H: number; frame: { x: number; y: number; w: number; h: number }; radius: number }) {
   const { x, y, w, h } = frame;
@@ -1130,6 +1227,39 @@ function FrameMask({ W, H, frame, radius }: { W: number; H: number; frame: { x: 
       <Path d={`M0 0 H${W} V${H} H0 Z ${hole}`} fill="rgba(5,9,13,0.58)" fillRule="evenodd" />
       <Path d={hole} fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth={1} />
     </Svg>
+  );
+}
+
+/** An open passport in the frame: the fold across the middle, the photo page below it. */
+function PassportGuide({ w, h }: { w: number; h: number }) {
+  const lower = h / 2;
+  const pad = w * 0.07;
+  const face = Math.min(w * 0.3, lower * 0.5);
+  const line = { position: 'absolute' as const, height: 12, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.55)' };
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {/* The fold: drawn dash by dash (a dashed one-sided border shows solid on Android). */}
+      <View style={{ position: 'absolute', left: 0, right: 0, top: h / 2 - 1.5, height: 3, flexDirection: 'row', justifyContent: 'space-between' }}>
+        {Array.from({ length: Math.floor(w / 12) }, (_, i) => (
+          <View key={i} style={{ width: 6, height: 3, borderRadius: 1.5, backgroundColor: 'rgba(255,255,255,0.9)' }} />
+        ))}
+      </View>
+      <View style={{ position: 'absolute', left: pad, top: h / 2 + lower * 0.18, width: face, height: face * 1.15 }}>
+        <Svg width={face} height={face * 1.15} viewBox="0 0 100 115">
+          <Path
+            d="M50 6 C30 6 22 22 24 40 C25 52 30 60 36 64 L36 72 C20 76 6 84 4 100 C3 108 8 112 14 112 L86 112 C92 112 97 108 96 100 C94 84 80 76 64 72 L64 64 C70 60 75 52 76 40 C78 22 70 6 50 6 Z"
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth={4}
+            strokeLinejoin="round"
+          />
+        </Svg>
+      </View>
+      <View style={[line, { left: pad * 2 + face, top: h / 2 + lower * 0.24, width: w * 0.2 }]} />
+      <View style={[line, { left: pad * 2 + face, top: h / 2 + lower * 0.38, width: w * 0.4 }]} />
+      <View style={[line, { left: pad * 2 + face, top: h / 2 + lower * 0.52, width: w * 0.4 }]} />
+      <View style={[line, { left: pad, right: pad, top: h / 2 + lower * 0.76 }]} />
+    </View>
   );
 }
 
@@ -1234,8 +1364,87 @@ const styles = StyleSheet.create({
 // Feature intros
 // ---------------------------------------------------------------------------
 
-/** Modes that first explain what you get, with an example, before the camera. */
+/** Tabs whose intro shows only the first time ever (the everyday ones); the rest once a visit. */
+const ONCE_INTROS: ScanMode[] = ['single', 'batch'];
+const INTRO_SEEN_KEY = 'scan.introSeen.';
+
+type IdKind = 'general' | 'id' | 'licence' | 'passport' | 'bank' | 'certificate' | 'other';
+/**
+ * Kinds of card on the ID card tab. Cards are two-sided (front, then back, on one A4 page);
+ * General and Certificate are one side, saved like a page. Passport opens its own tab.
+ */
+const ID_KINDS: { kind: IdKind; label: string; title: string; text: string; sides: 1 | 2 }[] = [
+  { kind: 'general', label: 'General', title: 'Any card or document', text: 'Fit it into the borders. It is cropped, straightened and cleaned up.', sides: 1 },
+  { kind: 'id', label: 'ID Card', title: 'ID card copy', text: 'Scan the front, then the back. Both sides go on one A4 page, ready to print or share.', sides: 2 },
+  { kind: 'licence', label: 'Driver Licence', title: 'Driver licence copy', text: 'Front and back of your licence on one A4 page, straight and sharp.', sides: 2 },
+  { kind: 'passport', label: 'Passport', title: 'Passport copy', text: 'Open it at the photo page and fit both pages into the borders: the photo page goes below the fold.', sides: 1 },
+  { kind: 'bank', label: 'Bank Card', title: 'Bank card copy', text: 'Both sides of the card on one page. Cover the numbers you do not want to share.', sides: 2 },
+  { kind: 'certificate', label: 'Certificate', title: 'Certificate copy', text: 'Rotate your device and fit the certificate into the borders. Saved as a clean A4 page.', sides: 1 },
+  { kind: 'other', label: 'Other Card', title: 'Card copy', text: 'Student, staff or membership card: front and back on one A4 page.', sides: 2 },
+];
+
+/** Example pictures (rendered specimens, see assets/intro/README.txt). */
+const ID_IMAGE: Record<IdKind, number> = {
+  general: require('../assets/intro/id-card.jpg'),
+  id: require('../assets/intro/id-card.jpg'),
+  licence: require('../assets/intro/licence.jpg'),
+  passport: require('../assets/intro/passport.jpg'),
+  bank: require('../assets/intro/bank-card.jpg'),
+  certificate: require('../assets/intro/certificate.jpg'),
+  other: require('../assets/intro/other-card.jpg'),
+};
+const MODE_IMAGE: Partial<Record<ScanMode, number>> = {
+  single: require('../assets/intro/document.jpg'),
+  receipt: require('../assets/intro/receipt.jpg'),
+  book: require('../assets/intro/book.jpg'),
+  whiteboard: require('../assets/intro/whiteboard.jpg'),
+  slides: require('../assets/intro/slides.jpg'),
+  passport: require('../assets/intro/passport.jpg'),
+  card: require('../assets/intro/business-card.jpg'),
+};
+
+/** Every tab first explains what you get, with an example, before the camera. */
 const INTRO: Partial<Record<ScanMode, { title: string; text: string; cta: string }>> = {
+  single: {
+    title: 'Scan documents',
+    text: 'The page edges are found as you point, then the page is cropped, straightened and cleaned up.',
+    cta: 'Capture',
+  },
+  batch: {
+    title: 'Scan many pages',
+    text: 'Take each page one after another, then tap Done. They are saved together as one document.',
+    cta: 'Capture',
+  },
+  receipt: {
+    title: 'Scan receipts',
+    text: 'Long receipts are found end to end and saved sharp and readable, for expenses and returns.',
+    cta: 'Capture',
+  },
+  qr: {
+    title: 'Scan QR codes',
+    text: 'Read QR codes and barcodes: links, Wi-Fi, contacts and more. Nothing to tap, just point.',
+    cta: 'Start scanning',
+  },
+  book: {
+    title: 'Book scan',
+    text: 'Scan two pages at once with the spine in the middle. They are split into two straight pages.',
+    cta: 'Capture',
+  },
+  whiteboard: {
+    title: 'Capture whiteboards',
+    text: 'Cut glare and reflections and keep notes, sketches and drawings from class or work.',
+    cta: 'Capture',
+  },
+  slides: {
+    title: 'Scan slides',
+    text: 'Scan slides and screens for clear, straight images without the ripple lines.',
+    cta: 'Capture',
+  },
+  idphoto: {
+    title: 'Make ID photos',
+    text: 'Passport and visa photo sizes. Put your head inside the outline and take the photo.',
+    cta: 'Capture',
+  },
   id: {
     title: 'ID card copy',
     text: 'Scan the front, then the back. Both sides go on one A4 page, ready to print or share.',
@@ -1271,33 +1480,6 @@ function MiniLines({ widths, h = 4, gap = 5, color = INK_SOFT }: { widths: numbe
   );
 }
 
-/** A small card drawing: photo box and text lines (front), or stripes (back). */
-function MiniCard({ back, w }: { back?: boolean; w: number }) {
-  const h = w * 0.63;
-  return (
-    <View style={{ width: w, height: h, borderRadius: 8, backgroundColor: '#EAF4FC', borderWidth: 1, borderColor: '#D6E6F4', padding: 8, overflow: 'hidden' }}>
-      {back ? (
-        <>
-          <View style={{ height: h * 0.18, marginHorizontal: -8, backgroundColor: '#2C3E50', opacity: 0.75 }} />
-          <View style={{ marginTop: 8 }}>
-            <MiniLines widths={[0.9, 0.7, 0.8]} h={3} gap={4} />
-          </View>
-        </>
-      ) : (
-        <View style={{ flexDirection: 'row', gap: 8, flex: 1 }}>
-          <View style={{ width: w * 0.24, borderRadius: 4, backgroundColor: '#B9D7EE', alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' }}>
-            <View style={{ width: '60%', aspectRatio: 1, borderRadius: 99, backgroundColor: '#8DBBE0', marginBottom: '-10%' }} />
-          </View>
-          <View style={{ flex: 1, justifyContent: 'center' }}>
-            <View style={{ height: 5, width: '70%', borderRadius: 3, backgroundColor: '#135C9B', opacity: 0.7, marginBottom: 6 }} />
-            <MiniLines widths={[0.9, 0.6, 0.8]} h={3} gap={4} />
-          </View>
-        </View>
-      )}
-    </View>
-  );
-}
-
 /** Live date and time in the timestamp example, like a digital clock badge. */
 function ClockBadge() {
   const [now, setNow] = useState(() => new Date());
@@ -1322,65 +1504,123 @@ function ClockBadge() {
   );
 }
 
-/** The example picture for a feature intro. */
-function IntroArt({ mode }: { mode: ScanMode }) {
-  const pageW = 200;
-  const pageH = pageW * 1.41;
-  const label = (
-    <View style={{ position: 'absolute', left: 10, top: 10, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3, backgroundColor: 'rgba(16,35,58,0.55)' }}>
-      <Text className="font-inter-semibold text-[10.5px] text-[#ffffff]">A4 page example</Text>
+/** Four blue corner marks around an example, like the live outline. */
+function FoundCorners({ inset = -8 }: { inset?: number }) {
+  const c = { position: 'absolute' as const, width: 22, height: 22, borderColor: '#62C0F2' };
+  return (
+    <>
+      <View style={[c, { left: inset, top: inset, borderLeftWidth: 3, borderTopWidth: 3, borderTopLeftRadius: 6 }]} />
+      <View style={[c, { right: inset, top: inset, borderRightWidth: 3, borderTopWidth: 3, borderTopRightRadius: 6 }]} />
+      <View style={[c, { left: inset, bottom: inset, borderLeftWidth: 3, borderBottomWidth: 3, borderBottomLeftRadius: 6 }]} />
+      <View style={[c, { right: inset, bottom: inset, borderRightWidth: 3, borderBottomWidth: 3, borderBottomRightRadius: 6 }]} />
+    </>
+  );
+}
+
+/** A small page with text lines. */
+function MiniPage({ w, title = true }: { w: number; title?: boolean }) {
+  return (
+    <View style={[introStyles.page, { width: w, height: w * 1.41, justifyContent: 'flex-start', alignItems: 'stretch', padding: w * 0.1 }]}>
+      {title ? <View style={{ height: 7, width: '55%', borderRadius: 4, backgroundColor: '#135C9B', opacity: 0.75, marginBottom: 10 }} /> : null}
+      <MiniLines widths={[1, 0.92, 0.97, 0.7, 1, 0.88, 0.95, 0.6, 0.9, 0.8]} h={4} gap={6} />
     </View>
   );
+}
+
+/** A QR-like pattern (fixed, not a real code). */
+function MiniQr({ size }: { size: number }) {
+  const n = 21;
+  const cell = size / n;
+  const finder = (x: number, y: number) => x < 7 && y < 7 ? true : x >= n - 7 && y < 7 ? true : x < 7 && y >= n - 7;
+  const rects: string[] = [];
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      let on: boolean;
+      if (finder(x, y)) {
+        const fx = x < 7 ? x : x - (n - 7);
+        const fy = y < 7 ? y : y - (n - 7);
+        on = fx === 0 || fy === 0 || fx === 6 || fy === 6 || (fx >= 2 && fx <= 4 && fy >= 2 && fy <= 4);
+      } else {
+        on = ((x * 7 + y * 13 + x * y) % 5) < 2;
+      }
+      if (on) rects.push(`M${x * cell} ${y * cell}h${cell}v${cell}h${-cell}z`);
+    }
+  return (
+    <Svg width={size} height={size}>
+      <Path d={rects.join('')} fill="#10233A" />
+    </Svg>
+  );
+}
+
+/** A sample picture for a feature intro, sized to fit and with a soft shadow. */
+function IntroPhoto({ source, ratio, width, maxH = 290 }: { source: number; ratio: number; width: number; maxH?: number }) {
+  let w = width;
+  let h = w * ratio;
+  if (h > maxH) {
+    h = maxH;
+    w = h / ratio;
+  }
+  return (
+    <View style={{ width: w, height: h, borderRadius: 10, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 10 }}>
+      <Image source={source} style={{ width: w, height: h, borderRadius: 10 }} resizeMode="cover" accessibilityIgnoresInvertColors />
+    </View>
+  );
+}
+
+/** The example picture for a feature intro. */
+function IntroArt({ mode, idKind = 'id', maxH = 290 }: { mode: ScanMode; idKind?: IdKind; maxH?: number }) {
   if (mode === 'id') {
+    const r = Image.resolveAssetSource(ID_IMAGE[idKind]);
+    return <IntroPhoto source={ID_IMAGE[idKind]} ratio={r.height / r.width} width={idKind === 'passport' ? 200 : 186} maxH={maxH} />;
+  }
+  if (MODE_IMAGE[mode]) {
+    const src = MODE_IMAGE[mode]!;
+    const r = Image.resolveAssetSource(src);
+    return <IntroPhoto source={src} ratio={r.height / r.width} width={mode === 'receipt' ? 170 : 250} maxH={maxH} />;
+  }
+  if (mode === 'batch') {
     return (
-      <View style={[introStyles.page, { width: pageW, height: pageH }]}>
-        {label}
-        <View style={{ gap: 14, alignItems: 'center' }}>
-          <MiniCard w={pageW * 0.68} />
-          <MiniCard w={pageW * 0.68} back />
+      <View style={{ width: 230, height: 250, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ position: 'absolute', transform: [{ rotate: '-10deg' }, { translateX: -34 }] }}>
+          <MiniPage w={140} title={false} />
+        </View>
+        <View style={{ position: 'absolute', transform: [{ rotate: '8deg' }, { translateX: 34 }] }}>
+          <MiniPage w={140} title={false} />
+        </View>
+        <MiniPage w={150} />
+        <View style={{ position: 'absolute', right: 14, bottom: 6, height: 34, minWidth: 34, borderRadius: 17, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1F84CB', borderWidth: 2, borderColor: '#FFFFFF' }}>
+          <Text className="font-inter-bold text-[15px] text-[#ffffff]">3</Text>
         </View>
       </View>
     );
   }
-  if (mode === 'passport') {
-    const w = pageW * 0.78;
+  if (mode === 'qr') {
     return (
-      <View style={[introStyles.page, { width: pageW, height: pageH }]}>
-        {label}
-        <View style={{ width: w, height: w * 0.7, borderRadius: 8, backgroundColor: '#EEF3F9', borderWidth: 1, borderColor: '#D6E6F4', padding: 9, justifyContent: 'space-between' }}>
-          <View style={{ flexDirection: 'row', gap: 9 }}>
-            <View style={{ width: w * 0.26, height: w * 0.32, borderRadius: 4, backgroundColor: '#B9D7EE' }} />
-            <View style={{ flex: 1, paddingTop: 4 }}>
-              <MiniLines widths={[0.8, 0.6, 0.9, 0.5]} h={3} gap={5} />
-            </View>
-          </View>
-          <View style={{ gap: 3 }}>
-            {[0, 1].map((i) => (
-              <Text key={i} numberOfLines={1} style={{ fontFamily: 'monospace', fontSize: 7, color: '#7B8A99', letterSpacing: 1 }}>
-                {'P<PAK<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'}
-              </Text>
-            ))}
-          </View>
+      <View style={{ padding: 18 }}>
+        <View style={{ padding: 14, borderRadius: 14, backgroundColor: PAPER }}>
+          <MiniQr size={150} />
         </View>
+        <FoundCorners inset={2} />
       </View>
     );
   }
-  if (mode === 'card') {
+  if (mode === 'idphoto') {
+    const tile = (w: number) => (
+      <View style={{ width: w, height: w * (45 / 35), borderRadius: 4, overflow: 'hidden', backgroundColor: '#DCEBF7' }}>
+        <PersonOutline w={w} h={w * (45 / 35)} />
+      </View>
+    );
     return (
-      <View style={{ alignItems: 'center', gap: 12 }}>
-        <View style={{ width: 230, height: 132, borderRadius: 12, backgroundColor: PAPER, padding: 14, justifyContent: 'space-between' }}>
-          <View>
-            <View style={{ height: 8, width: '55%', borderRadius: 4, backgroundColor: '#135C9B', opacity: 0.75 }} />
-            <View style={{ marginTop: 6, height: 5, width: '35%', borderRadius: 3, backgroundColor: INK_SOFT }} />
-          </View>
-          <MiniLines widths={[0.55, 0.62, 0.45]} h={4} gap={5} />
+      <View style={[introStyles.page, { width: 250, height: 190, flexDirection: 'row', gap: 14, padding: 14 }]}>
+        <View style={{ alignItems: 'center' }}>
+          {tile(96)}
+          <Text className="mt-1.5 font-inter-semibold text-[10.5px]" style={{ color: '#4A5E73' }}>
+            35 × 45 mm
+          </Text>
         </View>
-        <View style={{ width: 230, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.92)', paddingVertical: 8, paddingHorizontal: 12, gap: 7 }}>
-          {(['person', 'phone', 'mail'] as const).map((i) => (
-            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Icon name={i} size={14} color="#135C9B" />
-              <View style={{ height: 4, flex: 1, borderRadius: 2, backgroundColor: INK_SOFT }} />
-            </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: 104, gap: 6 }}>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <View key={i}>{tile(30)}</View>
           ))}
         </View>
       </View>

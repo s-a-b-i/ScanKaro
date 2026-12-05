@@ -1,6 +1,7 @@
 package com.bytegens.ScanKaro
 
 import android.app.Application
+import android.content.Context
 import android.content.res.Configuration
 
 import com.facebook.react.PackageList
@@ -37,6 +38,10 @@ class MainApplication : Application(), ReactApplication {
 
   override val reactHost: ReactHost
     get() = ReactNativeHostWrapper.createReactHost(applicationContext, reactNativeHost)
+
+  override fun attachBaseContext(base: Context) {
+    super.attachBaseContext(ScreenFit.wrap(base))
+  }
 
   override fun onCreate() {
     super.onCreate()

@@ -25,6 +25,7 @@ import { ToastProvider } from '../components/Toast';
 import { ThemeProvider } from '../constants/theme';
 import { ScanProvider } from '../context/ScanProvider';
 import { emptyOldTrash } from '../services/local/library';
+import { loadPageModels } from '../utils/pageModels';
 import { clearTempFiles } from '../utils/tempFiles';
 
 if (typeof global.Buffer === 'undefined') {
@@ -49,6 +50,10 @@ export default function RootLayout() {
     // Page images of unsaved scans (drafts on Home) are kept; see utils/tempFiles.ts.
     clearTempFiles();
     emptyOldTrash();
+    // The page-corner models take a few seconds to load on a slow phone: loaded now, in the
+    // background, so the camera finds pages at full strength from its first frame.
+    const t = setTimeout(() => void loadPageModels(), 1500);
+    return () => clearTimeout(t);
   }, []);
 
   useEffect(() => {

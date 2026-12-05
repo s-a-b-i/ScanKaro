@@ -1,7 +1,7 @@
 import { Alert, Platform } from 'react-native';
 
 import { DocumentCorners } from './documentFrame';
-import { detectDocumentFromUri } from './documentScan';
+import { detectDocumentFromUri, type PhotoDetectOptions } from './documentScan';
 import { toJpeg } from './imageFiles';
 import { captureOnePage } from './pageCapture';
 import { pickScanCamera, pickScanImage } from './scanPicker';
@@ -23,9 +23,9 @@ export type PreparedImport = {
  * Prepares a gallery photo like a scan: converts it to JPEG (HEIC/PNG safe, EXIF
  * orientation applied) and finds the page edges, so the crop frame can start on them.
  */
-export async function prepareGalleryImage(sourceUri: string): Promise<PreparedImport> {
+export async function prepareGalleryImage(sourceUri: string, opts?: PhotoDetectOptions): Promise<PreparedImport> {
   const working = await toJpeg(sourceUri, WORKING_MAX_SIDE, 0.92);
-  const detection = await detectDocumentFromUri(working.uri);
+  const detection = await detectDocumentFromUri(working.uri, opts);
   if (!detection) {
     return { uri: working.uri, corners: null };
   }
@@ -52,11 +52,11 @@ export async function prepareGalleryImage(sourceUri: string): Promise<PreparedIm
  * `onPicked` runs once a photo is chosen: show progress UI there, not before. On Android
  * a modal that is already open blocks the gallery from launching.
  */
-export async function importFromGallery(onPicked?: () => void): Promise<PreparedImport | null> {
+export async function importFromGallery(onPicked?: () => void, opts?: PhotoDetectOptions): Promise<PreparedImport | null> {
   const uri = await pickScanImage();
   if (!uri) return null;
   onPicked?.();
-  return prepareGalleryImage(uri);
+  return prepareGalleryImage(uri, opts);
 }
 
 /**

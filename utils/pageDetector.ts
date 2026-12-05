@@ -78,6 +78,62 @@ function gradients(g: Uint8Array, w: number, h: number): Gradients {
   return { gx, gy, mag };
 }
 
+/**
+ * Local texture: mean gradient magnitude in a (2R+1)² box around each pixel (summed-area
+ * table, so it costs the same for any R). Paper is smooth apart from thin text; fabric,
+ * wood grain, patterns and clutter are textured even when they are as light as the page.
+ */
+function textureMap(mag: Uint16Array, w: number, h: number, R: number): Float32Array {
+  'worklet';
+  const W1 = w + 1;
+  const sat = new Float64Array(W1 * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      row += mag[y * w + x];
+      sat[(y + 1) * W1 + x + 1] = sat[y * W1 + x + 1] + row;
+    }
+  }
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = Math.max(0, y - R);
+    const y1 = Math.min(h, y + R + 1);
+    for (let x = 0; x < w; x++) {
+      const x0 = Math.max(0, x - R);
+      const x1 = Math.min(w, x + R + 1);
+      const s = sat[y1 * W1 + x1] - sat[y0 * W1 + x1] - sat[y1 * W1 + x0] + sat[y0 * W1 + x0];
+      out[y * w + x] = s / ((x1 - x0) * (y1 - y0));
+    }
+  }
+  return out;
+}
+
+/** Mean texture along a line, `d` px to the side of it (positive = along the normal n). */
+function stripTexture(tex: Float32Array, w: number, h: number, x0: number, y0: number, x1: number, y1: number, nx: number, ny: number, d: number): number {
+  'worklet';
+  let s = 0;
+  let n = 0;
+  for (let k = 1; k <= 10; k++) {
+    const t = 0.05 + (0.9 * k) / 11;
+    const x = Math.round(x0 + (x1 - x0) * t + nx * d);
+    const y = Math.round(y0 + (y1 - y0) * t + ny * d);
+    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+    s += tex[y * w + x];
+    n++;
+  }
+  return n >= 4 ? s / n : -1;
+}
+
+/** 1 for paper-smooth texture, falling to 0 for fabric / clutter. -1 (off the image) counts as smooth. */
+function smoothness(t: number): number {
+  'worklet';
+  if (t < 0) return 1;
+  // Texture levels on the detector's twice-blurred image: paper margins sit below 16, fabric above 40.
+  // (Literals, not module constants: a worklet on the camera thread can't see those.)
+  return Math.max(0, Math.min(1, (40 - t) / 24));
+}
+
+
 /** Thin edges (Canny-style). Returns 1 for edge pixels. */
 function edges(gr: Gradients, w: number, h: number): Uint8Array {
   'worklet';
@@ -436,8 +492,9 @@ function sideSupport(gr: Gradients, w: number, h: number, x0: number, y0: number
     if (bestDot > 0) pos++;
     else if (bestDot < 0) neg++;
   }
-  // One consistent direction (page lighter or darker than its surroundings all along).
-  return (Math.max(pos, neg) + border) / samples;
+  // One consistent direction (page lighter or darker than its surroundings all along). The
+  // image border is only weak support: otherwise a shape running off-screen wins for free.
+  return (Math.max(pos, neg) + border * 0.6) / samples;
 }
 
 /** Interior angles (degrees) of an ordered quad. */
@@ -458,10 +515,10 @@ function angles(q: number[]): number[] {
 }
 
 /** Scores a candidate quad; 0 when it doesn't look like a page. */
-function scoreQuad(q: number[], gr: Gradients, w: number, h: number): number {
+function scoreQuad(q: number[], gr: Gradients, w: number, h: number, P: number[]): number {
   'worklet';
   const areaFrac = polyArea(q) / (w * h);
-  if (areaFrac < 0.04 || areaFrac > 0.995) return 0;
+  if (areaFrac < P[0] || areaFrac > 0.995 || !aspectOk(q, P)) return 0;
   const ang = angles(q);
   for (const a of ang) if (a < 50 || a > 130) return 0;
   let minSide = Infinity;
@@ -486,7 +543,7 @@ function scoreQuad(q: number[], gr: Gradients, w: number, h: number): number {
     const my = (q[i * 2 + 1] + q[j * 2 + 1]) / 2;
     if (mx <= 3 || my <= 3 || mx >= w - 4 || my >= h - 4) borderSides++;
   }
-  if (borderSides >= 3) return 0;
+  if (borderSides >= 2) return 0;
   return Math.sqrt(areaFrac) * support;
 }
 
@@ -567,8 +624,31 @@ function refineQuad(q: number[], e: Uint8Array, w: number, h: number): number[] 
   return out;
 }
 
-/** Largest bright region (paper on a darker surface), as a mask. Otsu split on the blurred image. */
-function brightRegion(g: Uint8Array, w: number, h: number): Uint8Array {
+/** 3x3 erosion of a mask: thin bridges between the page and a light background break apart. */
+function erode1(m: Uint8Array, w: number, h: number): Uint8Array {
+  'worklet';
+  const out = new Uint8Array(m.length);
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      if (
+        m[i] &&
+        m[i - 1] &&
+        m[i + 1] &&
+        m[i - w] &&
+        m[i + w] &&
+        m[i - w - 1] &&
+        m[i - w + 1] &&
+        m[i + w - 1] &&
+        m[i + w + 1]
+      )
+        out[i] = 1;
+    }
+  return out;
+}
+
+/** Otsu split of the image histogram, plus a few brighter cut-offs (the page is the brightest thing). */
+function brightThresholds(g: Uint8Array): number[] {
   'worklet';
   const hist = new Uint32Array(256);
   for (let i = 0; i < g.length; i++) hist[g[i]]++;
@@ -577,32 +657,623 @@ function brightRegion(g: Uint8Array, w: number, h: number): Uint8Array {
   let wB = 0;
   let sumB = 0;
   let best = -1;
-  let split = 128;
+  let otsu = 128;
   for (let v = 0; v < 256; v++) {
     wB += hist[v];
     if (!wB) continue;
     const wF = g.length - wB;
     if (!wF) break;
     sumB += v * hist[v];
-    const mB = sumB / wB;
-    const mF = (sum - sumB) / wF;
-    const between = wB * wF * (mB - mF) * (mB - mF);
+    const between = wB * wF * (sumB / wB - (sum - sumB) / wF) ** 2;
     if (between > best) {
       best = between;
-      split = v;
+      otsu = v;
     }
   }
-  const m = new Uint8Array(g.length);
-  for (let i = 0; i < g.length; i++) m[i] = g[i] > split ? 1 : 0;
-  return m;
+  // Percentiles: the brightest 45% / 30% of the view.
+  const pct = (p: number) => {
+    let acc = 0;
+    const target = g.length * p;
+    for (let v = 0; v < 256; v++) {
+      acc += hist[v];
+      if (acc >= target) return v;
+    }
+    return 255;
+  };
+  const list = [otsu, Math.round(otsu + (255 - otsu) * 0.25), Math.round(otsu + (255 - otsu) * 0.45), pct(0.5), pct(0.62), pct(0.74), pct(0.84)];
+  const out: number[] = [];
+  for (const t of list) if (t > 20 && t < 245 && !out.some((o) => Math.abs(o - t) < 6)) out.push(t);
+  return out;
+}
+
+/** Mean gray at (fractional) points, skipping those off the image. */
+function meanAt(g: Uint8Array, w: number, h: number, pts: number[]): number {
+  'worklet';
+  let s = 0;
+  let n = 0;
+  for (let k = 0; k < pts.length; k += 2) {
+    const x = Math.round(pts[k]);
+    const y = Math.round(pts[k + 1]);
+    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+    s += g[y * w + x];
+    n++;
+  }
+  return n ? s / n : -1;
+}
+
+/**
+ * Scores a page found as a bright region: 0 unless it fills its 4-corner shape like a sheet
+ * does, is clearly brighter inside than just outside, has page-like angles and size, and
+ * does not mostly follow the image border.
+ */
+function scoreRegionQuad(q: number[], pixels: number, g: Uint8Array, gr: Gradients, w: number, h: number, P: number[]): number {
+  'worklet';
+  const area = polyArea(q);
+  const areaFrac = area / (w * h);
+  if (areaFrac < Math.min(0.06, P[0]) || areaFrac > 0.92) return 0;
+  const fill = pixels / area;
+  if (fill < 0.8) return 0;
+  for (const a of angles(q)) if (a < 55 || a > 125) return 0;
+  let minSide = Infinity;
+  let borderSides = 0;
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    minSide = Math.min(minSide, Math.hypot(q[j * 2] - q[i * 2], q[j * 2 + 1] - q[i * 2 + 1]));
+    const mx = (q[i * 2] + q[j * 2]) / 2;
+    const my = (q[i * 2 + 1] + q[j * 2 + 1]) / 2;
+    if (mx <= 3 || my <= 3 || mx >= w - 4 || my >= h - 4) borderSides++;
+  }
+  if (minSide < Math.min(w, h) * 0.15 || borderSides >= 2) return 0;
+  // Inside: a grid over the quad (bilinear between its corners). Outside: just past each side.
+  const cx = (q[0] + q[2] + q[4] + q[6]) / 4;
+  const cy = (q[1] + q[3] + q[5] + q[7]) / 4;
+  const inside: number[] = [];
+  for (let a = 1; a <= 5; a++)
+    for (let b = 1; b <= 5; b++) {
+      const u = a / 6;
+      const v = b / 6;
+      const tx = q[0] + (q[2] - q[0]) * u;
+      const ty = q[1] + (q[3] - q[1]) * u;
+      const bx = q[6] + (q[4] - q[6]) * u;
+      const by = q[7] + (q[5] - q[7]) * u;
+      inside.push(tx + (bx - tx) * v, ty + (by - ty) * v);
+    }
+  const off = Math.min(w, h) * 0.05;
+  const outside: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    for (let s = 1; s <= 4; s++) {
+      const t = s / 5;
+      const px = q[i * 2] + (q[j * 2] - q[i * 2]) * t;
+      const py = q[i * 2 + 1] + (q[j * 2 + 1] - q[i * 2 + 1]) * t;
+      const dx = px - cx;
+      const dy = py - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      outside.push(px + (dx / d) * off, py + (dy / d) * off);
+    }
+  }
+  const mIn = meanAt(g, w, h, inside);
+  const mOut = meanAt(g, w, h, outside);
+  const contrast = mOut < 0 ? 40 : mIn - mOut;
+  if (contrast < 14) return 0;
+  // Each side must lie on a real boundary: a shape whose side cuts across the page or runs
+  // over a light background (page merged with it) has no edge there.
+  let support = 0;
+  let worst = 1;
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    const s = sideSupport(gr, w, h, q[i * 2], q[i * 2 + 1], q[j * 2], q[j * 2 + 1]);
+    support += s / 4;
+    if (s < worst) worst = s;
+  }
+  if (worst < 0.35 || support < 0.55) return 0;
+  // Slight preference for pages near the middle of the view.
+  const centre = 1 - Math.min(1, Math.hypot(cx / w - 0.5, cy / h - 0.5) * 1.4);
+  return Math.sqrt(areaFrac) * fill * Math.min(1, contrast / 50) * support * (0.75 + 0.25 * centre) * (borderSides ? 0.8 : 1);
+}
+
+/**
+ * Slides and tilts each side of a found quad onto the real page border, inward or outward.
+ * A bright-region quad often stops short where the page is shadowed, or spills over onto a
+ * light background (white paper on a light bedsheet). The border is where a continuous edge
+ * runs along the side, paper is brighter inside than just outside (a ruled line or text
+ * inside the page has paper on both sides, so it doesn't qualify), and the strip just
+ * inside is smooth like a page margin rather than textured like fabric.
+ */
+function snapSides(q: number[], g: Uint8Array, gr: Gradients, tex: Float32Array, w: number, h: number): number[] {
+  'worklet';
+  const cx = (q[0] + q[2] + q[4] + q[6]) / 4;
+  const cy = (q[1] + q[3] + q[5] + q[7]) / 4;
+  const reach = Math.round(Math.min(w, h) * 0.16);
+  const inward = Math.round(Math.min(w, h) * 0.32);
+  const probe = 2.5;
+  const lines: number[][] = [];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    const ax = q[i * 2];
+    const ay = q[i * 2 + 1];
+    const bx = q[j * 2];
+    const by = q[j * 2 + 1];
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    // Outward normal (away from the quad's centre).
+    let nx = -(by - ay) / len;
+    let ny = (bx - ax) / len;
+    if (nx * ((ax + bx) / 2 - cx) + ny * ((ay + by) / 2 - cy) < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    // Never pull a side past a third of the way to the opposite side.
+    const maxIn = Math.min(inward, Math.abs(nx * (cx - (ax + bx) / 2) + ny * (cy - (ay + by) / 2)) * 0.66);
+    const lineScore = (da: number, db: number) => {
+      const x0 = ax + nx * da;
+      const y0 = ay + ny * da;
+      const x1 = bx + nx * db;
+      const y1 = by + ny * db;
+      let inS = 0;
+      let outS = 0;
+      let n = 0;
+      for (let s = 1; s <= 10; s++) {
+        const t = s / 11;
+        const px = x0 + (x1 - x0) * t;
+        const py = y0 + (y1 - y0) * t;
+        const ix = Math.round(px - nx * probe);
+        const iy = Math.round(py - ny * probe);
+        const ox = Math.round(px + nx * probe);
+        const oy = Math.round(py + ny * probe);
+        if (ix < 0 || iy < 0 || ix >= w || iy >= h || ox < 0 || oy < 0 || ox >= w || oy >= h) continue;
+        inS += g[iy * w + ix];
+        outS += g[oy * w + ox];
+        n++;
+      }
+      const contrast = n >= 5 ? (inS - outS) / n : 0;
+      if (contrast <= 4) return -1;
+      const support = sideSupport(gr, w, h, x0, y0, x1, y1);
+      const smooth = Math.max(smoothness(stripTexture(tex, w, h, x0, y0, x1, y1, -nx, -ny, 5)), smoothness(stripTexture(tex, w, h, x0, y0, x1, y1, -nx, -ny, 8)));
+      // Strong border with paper inside; among equals, stay close to where the region ended.
+      return support * Math.min(1, contrast / 40) * (0.3 + 0.7 * smooth) - (Math.abs(da) + Math.abs(db)) * 0.0015;
+    };
+    let best = -1;
+    let bestA = 0;
+    let bestB = 0;
+    // Coarse pass, then a fine pass around the best line.
+    for (let da = -maxIn; da <= reach; da += 4)
+      for (let db = -maxIn; db <= reach; db += 4) {
+        const s = lineScore(da, db);
+        if (s > best) {
+          best = s;
+          bestA = da;
+          bestB = db;
+        }
+      }
+    if (best > 0) {
+      const ca = bestA;
+      const cb = bestB;
+      for (let da = ca - 3; da <= ca + 3; da++)
+        for (let db = cb - 3; db <= cb + 3; db++) {
+          const s = lineScore(da, db);
+          if (s > best) {
+            best = s;
+            bestA = da;
+            bestB = db;
+          }
+        }
+    } else {
+      bestA = 0;
+      bestB = 0;
+    }
+    lines.push([ax + nx * bestA, ay + ny * bestA, bx + nx * bestB - (ax + nx * bestA), by + ny * bestB - (ay + ny * bestA)]);
+  }
+  const out: number[] = [];
+  const limit = Math.max(reach, inward) * 1.6;
+  for (let i = 0; i < 4; i++) {
+    const a = lines[(i + 3) % 4];
+    const b = lines[i];
+    const det = a[2] * b[3] - a[3] * b[2];
+    if (Math.abs(det) < 1e-6) {
+      out.push(q[i * 2], q[i * 2 + 1]);
+      continue;
+    }
+    const t = ((b[0] - a[0]) * b[3] - (b[1] - a[1]) * b[2]) / det;
+    const x = a[0] + a[2] * t;
+    const y = a[1] + a[3] * t;
+    // Corners may move a fair way (shadowed edge, spill onto the background), never off into space.
+    if (Math.hypot(x - q[i * 2], y - q[i * 2 + 1]) > limit) out.push(q[i * 2], q[i * 2 + 1]);
+    else out.push(Math.min(w, Math.max(0, x)), Math.min(h, Math.max(0, y)));
+  }
+  return out;
+}
+
+/**
+ * How page-like a final quad is along its border: the strip just inside every side must be
+ * smooth (paper margin). 0..1, the worst side counts most. Off-image sides count as smooth.
+ */
+function borderSmoothness(q: number[], tex: Float32Array, w: number, h: number): number {
+  'worklet';
+  const cx = (q[0] + q[2] + q[4] + q[6]) / 4;
+  const cy = (q[1] + q[3] + q[5] + q[7]) / 4;
+  let worst = 1;
+  let sum = 0;
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    const ax = q[i * 2];
+    const ay = q[i * 2 + 1];
+    const bx = q[j * 2];
+    const by = q[j * 2 + 1];
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    let nx = -(by - ay) / len;
+    let ny = (bx - ax) / len;
+    if (nx * (cx - (ax + bx) / 2) + ny * (cy - (ay + by) / 2) < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    // Two depths: punched holes or a torn edge can roughen the first few pixels.
+    const s = Math.max(smoothness(stripTexture(tex, w, h, ax, ay, bx, by, nx, ny, 5)), smoothness(stripTexture(tex, w, h, ax, ay, bx, by, nx, ny, 8)));
+    sum += s / 4;
+    if (s < worst) worst = s;
+  }
+  return 0.5 * worst + 0.5 * sum;
+}
+/**
+ * Region-first page finding (the page is usually the largest clearly brighter, solid
+ * area): several brightness cut-offs, each mask eroded so a page touching a light
+ * background separates, every big component reduced to its 4 corners and scored.
+ */
+function regionCandidates(g: Uint8Array, gr: Gradients, w: number, h: number, minSpan: number, P: number[]): { q: number[]; score: number }[] {
+  'worklet';
+  const out: { q: number[]; score: number }[] = [];
+  for (const t of brightThresholds(g)) {
+    const m = new Uint8Array(g.length);
+    for (let i = 0; i < g.length; i++) m[i] = g[i] > t ? 1 : 0;
+    const er = erode1(m, w, h);
+    for (const o of componentOutlines(er, w, h, minSpan)) {
+      // Pixel count from the row spans (the region is near-convex when it is a page).
+      let pixels = 0;
+      for (let k = 0; k < o.length; ) {
+        const y = o[k + 1];
+        if (k + 2 < o.length && o[k + 3] === y) {
+          pixels += o[k + 2] - o[k] + 1;
+          k += 4;
+        } else {
+          pixels += 1;
+          k += 2;
+        }
+      }
+      const hull = simplifyHull(convexHull(o), 14);
+      const q = bestQuad(hull);
+      if (!q) continue;
+      // Erosion took one pixel off every side: put it back.
+      const oq = orderQuad(q);
+      const qx = (oq[0] + oq[2] + oq[4] + oq[6]) / 4;
+      const qy = (oq[1] + oq[3] + oq[5] + oq[7]) / 4;
+      const grown: number[] = [];
+      for (let i = 0; i < 4; i++) {
+        const dx = oq[i * 2] - qx;
+        const dy = oq[i * 2 + 1] - qy;
+        const d = Math.hypot(dx, dy) || 1;
+        grown.push(Math.min(w, Math.max(0, oq[i * 2] + (dx / d) * 1.4)), Math.min(h, Math.max(0, oq[i * 2 + 1] + (dy / d) * 1.4)));
+      }
+      const s = scoreRegionQuad(grown, pixels, g, gr, w, h, P);
+      if (s > 0) out.push({ q: grown, score: s });
+    }
+  }
+  return out;
 }
 
 /**
  * Finds the page in a grayscale image (row-major, `w` x `h`, ideally ~160-320px on the
  * long side). Returns null when there is no confident page.
  */
-export function detectPageQuad(gray: Uint8Array, w: number, h: number): PageQuad | null {
+/**
+ * How sharp the brightness step across a side is, 0..1. A paper edge is a step a few pixels
+ * wide; a shadow's border (hand, phone) fades over many pixels. Ratio of the change within
+ * ±2 px of the side (best spot within ±2 px) to the change across ±8 px. Off-image: 1.
+ */
+function sideSharpness(g: Uint8Array, w: number, h: number, ax: number, ay: number, bx: number, by: number): number {
   'worklet';
+  const len = Math.hypot(bx - ax, by - ay) || 1;
+  const nx = -(by - ay) / len;
+  const ny = (bx - ax) / len;
+  const prof = new Float32Array(17);
+  for (let d = -8; d <= 8; d++) {
+    let s = 0;
+    let n = 0;
+    for (let k = 1; k <= 12; k++) {
+      const t = k / 13;
+      const x = Math.round(ax + (bx - ax) * t + nx * d);
+      const y = Math.round(ay + (by - ay) * t + ny * d);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      s += g[y * w + x];
+      n++;
+    }
+    if (n < 4) return 1;
+    prof[d + 8] = s / n;
+  }
+  const total = Math.abs(prof[16] - prof[0]);
+  let step = 0;
+  for (let c = -2; c <= 2; c++) step = Math.max(step, Math.abs(prof[c + 10] - prof[c + 6]));
+  return Math.min(1, step / Math.max(total, step, 1));
+}
+
+/**
+ * What to look for, per scan mode. The same engine finds every kind of sheet; a profile only
+ * sets the size range (fraction of the view) and shape (long side / short side) that count.
+ *  - page: A4 / Letter / notes (A4 is 1.41), up to long forms.
+ *  - card: ID cards (ISO ID-1, 85.6 x 54 mm = 1.586), business cards (~1.75), passports (~1.42);
+ *    often small in the view.
+ *  - receipt: long and narrow.
+ *  - board: whiteboards and slides (4:3 to 16:9), usually filling the view.
+ *  - book: an open book or a single page of one.
+ */
+export type DetectProfile = 'page' | 'card' | 'receipt' | 'board' | 'book';
+
+/** [minArea, maxArea, minAspect, maxAspect, idealAspect (0 = none)]. Literals: worklets can't read module constants. */
+function profileParams(profile: DetectProfile): number[] {
+  'worklet';
+  switch (profile) {
+    case 'card':
+      return [0.04, 0.9, 1.2, 2.1, 1.586];
+    case 'receipt':
+      return [0.06, 0.97, 1.6, 9, 0];
+    case 'board':
+      return [0.15, 0.99, 1.0, 2.3, 0];
+    case 'book':
+      return [0.15, 0.99, 1.0, 2.2, 0];
+    default:
+      // A page held at arm's length fills only ~6-10% of the frame.
+      return [0.06, 0.97, 1.0, 2.7, 0];
+  }
+}
+
+/** Long side / short side of a quad (mean of opposite sides; perspective adds some error). */
+function quadAspect(q: number[]): number {
+  'worklet';
+  const side = (i: number) => {
+    const j = (i + 1) % 4;
+    return Math.hypot(q[j * 2] - q[i * 2], q[j * 2 + 1] - q[i * 2 + 1]);
+  };
+  const a = (side(0) + side(2)) / 2;
+  const b = (side(1) + side(3)) / 2;
+  return Math.max(a, b) / Math.max(1, Math.min(a, b));
+}
+
+/** Whether a quad's shape fits the profile (with a little slack for perspective). */
+function aspectOk(q: number[], P: number[]): boolean {
+  'worklet';
+  const r = quadAspect(q);
+  return r >= P[2] * 0.92 && r <= P[3] * 1.08;
+}
+
+/** Mean brightness just inside minus just outside a side (positive: page lighter). */
+function sideContrast(g: Uint8Array, w: number, h: number, ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
+  'worklet';
+  const len = Math.hypot(bx - ax, by - ay) || 1;
+  let nx = -(by - ay) / len;
+  let ny = (bx - ax) / len;
+  if (nx * (cx - (ax + bx) / 2) + ny * (cy - (ay + by) / 2) < 0) {
+    nx = -nx;
+    ny = -ny;
+  }
+  let s = 0;
+  let n = 0;
+  for (let k = 1; k <= 12; k++) {
+    const t = k / 13;
+    const px = ax + (bx - ax) * t;
+    const py = ay + (by - ay) * t;
+    const ix = Math.round(px + nx * 3);
+    const iy = Math.round(py + ny * 3);
+    const ox = Math.round(px - nx * 3);
+    const oy = Math.round(py - ny * 3);
+    if (ix < 0 || iy < 0 || ix >= w || iy >= h || ox < 0 || oy < 0 || ox >= w || oy >= h) continue;
+    s += g[iy * w + ix] - g[oy * w + ox];
+    n++;
+  }
+  // A side running off the image can't be checked: neutral.
+  return n >= 4 ? s / n : 20;
+}
+
+/**
+ * One score for any page candidate, so different finders can be compared: every side on a
+ * real, consistent edge with paper lighter inside, the margins inside smooth like paper,
+ * page-like angles and size. 0 = not a page.
+ */
+function finalScore(q: number[], g: Uint8Array, gr: Gradients, tex: Float32Array, w: number, h: number, P: number[]): number {
+  'worklet';
+  const areaFrac = polyArea(q) / (w * h);
+  // Smaller than ~12% of the view is too far away to scan well (and too easy to mistake).
+  if (areaFrac < P[0] || areaFrac > P[1] || !aspectOk(q, P)) return 0;
+  for (const a of angles(q)) if (a < 50 || a > 130) return 0;
+  // Corners may run slightly off the view (page larger than the frame), not far.
+  for (let i = 0; i < 4; i++) {
+    const x = q[i * 2];
+    const y = q[i * 2 + 1];
+    if (x < -w * 0.08 || y < -h * 0.08 || x > w * 1.08 || y > h * 1.08) return 0;
+  }
+  const cx = (q[0] + q[2] + q[4] + q[6]) / 4;
+  const cy = (q[1] + q[3] + q[5] + q[7]) / 4;
+  let sup = 0;
+  let worst = 1;
+  let con = 0;
+  let minSide = Infinity;
+  let borderSides = 0;
+  let sharp = 1;
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    const ax = q[i * 2];
+    const ay = q[i * 2 + 1];
+    const bx = q[j * 2];
+    const by = q[j * 2 + 1];
+    minSide = Math.min(minSide, Math.hypot(bx - ax, by - ay));
+    const mx = (ax + bx) / 2;
+    const my = (ay + by) / 2;
+    if (mx <= 3 || my <= 3 || mx >= w - 4 || my >= h - 4) borderSides++;
+    const s = sideSupport(gr, w, h, ax, ay, bx, by);
+    sup += s / 4;
+    if (s < worst) worst = s;
+    const c = sideContrast(g, w, h, ax, ay, bx, by, cx, cy);
+    // Paper is lighter than what it lies on, shadow or not; a ruled line or a fold inside
+    // the page has paper on both sides.
+    if (c < 3) return 0;
+    con += Math.min(1, c / 25) / 4;
+    // Beyond a real edge is not paper: textured (fabric) or clearly darker (a table). The
+    // same smooth, equally bright paper beyond means a ruled line or fold inside the page.
+    {
+      const len = Math.hypot(bx - ax, by - ay) || 1;
+      let nx = -(by - ay) / len;
+      let ny = (bx - ax) / len;
+      if (nx * (cx - (ax + bx) / 2) + ny * (cy - (ay + by) / 2) > 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const outside = Math.min(smoothness(stripTexture(tex, w, h, ax, ay, bx, by, nx, ny, 5)), smoothness(stripTexture(tex, w, h, ax, ay, bx, by, nx, ny, 9)));
+      if (outside > 0.6 && c < 22) return 0;
+    }
+    // A soft border is a shadow, not the page's edge.
+    const sh = sideSharpness(g, w, h, ax, ay, bx, by);
+    if (sh < 0.33) return 0;
+    sharp = Math.min(sharp, Math.max(0, Math.min(1, (sh - 0.3) / 0.3)));
+  }
+  if (minSide < Math.min(w, h) * 0.12 || borderSides >= 2) return 0;
+  if (worst < 0.4 || sup < 0.6) return 0;
+  const smooth = borderSmoothness(q, tex, w, h);
+  if (smooth < 0.35) return 0;
+  // Profiles with a standard shape (ID cards) prefer candidates close to it.
+  const fit = P[4] > 0 ? Math.max(0.5, 1 - Math.abs(Math.log(quadAspect(q) / P[4]))) : 1;
+  return Math.sqrt(areaFrac) * sup * (0.5 + 0.5 * worst) * (0.4 + 0.6 * smooth) * (0.5 + 0.5 * con) * (0.25 + 0.75 * sharp) * fit;
+}
+
+/**
+ * Straight-line finder (Hough transform) restricted to each edge pixel's own gradient
+ * direction, so a pixel votes only for lines it could lie on. Returns the strongest
+ * distinct lines as [cos θ, sin θ, ρ] (points with x·cos θ + y·sin θ = ρ).
+ */
+function houghLines(e: Uint8Array, gr: Gradients, w: number, h: number, maxLines: number): number[][] {
+  'worklet';
+  const NT = 90; // 2° steps over 180°
+  const diag = Math.ceil(Math.hypot(w, h));
+  const NR = diag * 2 + 1;
+  const acc = new Uint16Array(NT * NR);
+  const cs = new Float32Array(NT);
+  const sn = new Float32Array(NT);
+  for (let t = 0; t < NT; t++) {
+    cs[t] = Math.cos((t * Math.PI) / NT);
+    sn[t] = Math.sin((t * Math.PI) / NT);
+  }
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      if (!e[i]) continue;
+      let phi = Math.atan2(gr.gy[i], gr.gx[i]);
+      if (phi < 0) phi += Math.PI;
+      const t0 = Math.round((phi / Math.PI) * NT);
+      for (let dt = -3; dt <= 3; dt++) {
+        const t = (((t0 + dt) % NT) + NT) % NT;
+        const r = Math.round(x * cs[t] + y * sn[t]) + diag;
+        acc[t * NR + r]++;
+      }
+    }
+  const minVotes = Math.max(10, Math.round(Math.min(w, h) * 0.14));
+  const peaks: number[][] = [];
+  for (let t = 0; t < NT; t++)
+    for (let r = 1; r < NR - 1; r++) {
+      const v = acc[t * NR + r];
+      if (v < minVotes) continue;
+      let isMax = true;
+      for (let dt = -2; dt <= 2 && isMax; dt++) {
+        const tt = (((t + dt) % NT) + NT) % NT;
+        // Wrapping past 180° flips the sign of ρ.
+        const flip = t + dt < 0 || t + dt >= NT;
+        for (let dr = -2; dr <= 2; dr++) {
+          if (!dt && !dr) continue;
+          const rr = flip ? NR - 1 - (r + dr) : r + dr;
+          if (rr < 0 || rr >= NR) continue;
+          const o = acc[tt * NR + rr];
+          if (o > v || (o === v && (dt < 0 || (dt === 0 && dr < 0)))) {
+            isMax = false;
+            break;
+          }
+        }
+      }
+      if (isMax) peaks.push([v, t, r - diag]);
+    }
+  peaks.sort((a, b) => b[0] - a[0]);
+  const out: number[][] = [];
+  for (const p of peaks) {
+    if (out.length >= maxLines) break;
+    const c = cs[p[1]];
+    const s = sn[p[1]];
+    // Skip near-duplicates of a stronger line.
+    let dup = false;
+    for (const l of out) {
+      const dot = c * l[0] + s * l[1];
+      if (Math.abs(dot) > 0.985 && Math.abs(p[2] - Math.sign(dot) * l[2]) < 4) {
+        dup = true;
+        break;
+      }
+    }
+    if (!dup) out.push([c, s, p[2]]);
+  }
+  return out;
+}
+
+/** Intersection of two lines [cos, sin, ρ]; null when (nearly) parallel. */
+function crossLines(a: number[], b: number[]): number[] | null {
+  'worklet';
+  const det = a[0] * b[1] - a[1] * b[0];
+  if (Math.abs(det) < 0.2) return null;
+  return [(a[2] * b[1] - a[1] * b[2]) / det, (a[0] * b[2] - a[2] * b[0]) / det];
+}
+
+/**
+ * Page from its four straight sides: two roughly parallel lines crossed by two more, every
+ * combination of the strongest lines scored with `finalScore`. Shadows don't fool it (a
+ * shadow's border is soft and curved), and it doesn't need the page to be one bright blob.
+ */
+function lineQuad(e: Uint8Array, g: Uint8Array, gr: Gradients, tex: Float32Array, w: number, h: number, P: number[]): { q: number[]; score: number } | null {
+  'worklet';
+  // Enough lines that a page's fainter (blurred) edges aren't crowded out by background stripes.
+  const lines = houghLines(e, gr, w, h, 30);
+  const n = lines.length;
+  // Near-parallel pairs (within ~30°, perspective allowing), a sensible distance apart.
+  const pairs: number[][] = [];
+  const minGap = Math.min(w, h) * 0.15;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) {
+      const dot = lines[i][0] * lines[j][0] + lines[i][1] * lines[j][1];
+      if (Math.abs(dot) < 0.866) continue;
+      // Distance between the lines at the image centre.
+      const di = lines[i][0] * (w / 2) + lines[i][1] * (h / 2) - lines[i][2];
+      const dj = lines[j][0] * (w / 2) + lines[j][1] * (h / 2) - lines[j][2];
+      if (Math.abs(di - Math.sign(dot) * dj) < minGap) continue;
+      pairs.push([i, j]);
+    }
+  let best: number[] | null = null;
+  let bestScore = 0;
+  for (let p = 0; p < pairs.length; p++)
+    for (let r = p + 1; r < pairs.length; r++) {
+      const A = pairs[p];
+      const B = pairs[r];
+      if (A[0] === B[0] || A[0] === B[1] || A[1] === B[0] || A[1] === B[1]) continue;
+      // The two pairs must cross at a clear angle.
+      const dot = lines[A[0]][0] * lines[B[0]][0] + lines[A[0]][1] * lines[B[0]][1];
+      if (Math.abs(dot) > 0.6) continue;
+      const c1 = crossLines(lines[A[0]], lines[B[0]]);
+      const c2 = crossLines(lines[A[0]], lines[B[1]]);
+      const c3 = crossLines(lines[A[1]], lines[B[1]]);
+      const c4 = crossLines(lines[A[1]], lines[B[0]]);
+      if (!c1 || !c2 || !c3 || !c4) continue;
+      const q = orderQuad([c1[0], c1[1], c2[0], c2[1], c3[0], c3[1], c4[0], c4[1]]);
+      const s = finalScore(q, g, gr, tex, w, h, P);
+      if (s > bestScore) {
+        bestScore = s;
+        best = q;
+      }
+    }
+  return best ? { q: best, score: bestScore } : null;
+}
+
+export function detectPageQuad(gray: Uint8Array, w: number, h: number, profile: DetectProfile = 'page', prev: number[] = []): PageQuad | null {
+  'worklet';
+  const P = profileParams(profile);
   if (w < 32 || h < 32) return null;
   const g = blur3(blur3(gray, w, h), w, h);
   const gr = gradients(g, w, h);
@@ -610,11 +1281,46 @@ export function detectPageQuad(gray: Uint8Array, w: number, h: number): PageQuad
   const ed = dilate1(e, w, h);
   const minSpan = Math.min(w, h) * 0.14;
 
+  // Texture (paper is smooth, fabric / clutter is not), shared by snapping and scoring.
+  const tex = textureMap(gr.mag, w, h, 3);
+
+  // Every finder proposes; one score (`finalScore`) picks the winner.
+  let best: number[] | null = null;
+  let bestScore = 0;
+  const consider = (q: number[]) => {
+    const s = finalScore(q, g, gr, tex, w, h, P);
+    if (s > bestScore) {
+      bestScore = s;
+      best = q;
+    }
+  };
+
+  // 1. The page's four straight sides (robust to shadows and light backgrounds).
+  const fromLines = lineQuad(e, g, gr, tex, w, h, P);
+  if (fromLines) consider(refineQuad(fromLines.q, e, w, h));
+
+  // 2. Tracking: last frame's page (normalized corners in `prev`), snapped onto this frame's
+  //    edges. Keeps the page through motion blur, when its edges are too soft to be found
+  //    from scratch but still pass every check once looked for in the right place.
+  if (prev.length === 8) {
+    const seed: number[] = [];
+    for (let i = 0; i < 4; i++) seed.push(prev[i * 2] * w - 0.5, prev[i * 2 + 1] * h - 0.5);
+    consider(refineQuad(snapSides(seed, g, gr, tex, w, h), e, w, h));
+  }
+
+  // 3. The page as a large, solid, brighter area, snapped onto the real edges.
+  const regions = regionCandidates(g, gr, w, h, minSpan, P).sort((a, b) => b.score - a.score);
+  for (let k = 0; k < regions.length && k < 3; k++) consider(refineQuad(snapSides(regions[k].q, g, gr, tex, w, h), e, w, h));
+
+  if (best) {
+    const q: number[] = best;
+    const points: { x: number; y: number }[] = [];
+    for (let i = 0; i < 4; i++) points.push({ x: Math.min(1, Math.max(0, (q[i * 2] + 0.5) / w)), y: Math.min(1, Math.max(0, (q[i * 2 + 1] + 0.5) / h)) });
+    return { points, score: Math.min(1, 0.4 + bestScore) };
+  }  // 2. Fallback for low contrast (white page on a white table): edge outlines.
   const candidates: number[][] = [];
   const outlines = componentOutlines(ed, w, h, minSpan);
-  // Bright paper region: its outline is a candidate even when the border edge is broken.
-  const bright = componentOutlines(brightRegion(g, w, h), w, h, minSpan);
-  for (const o of outlines.concat(bright)) {
+  for (const o of outlines) {
     const hull = simplifyHull(convexHull(o), 14);
     const q = bestQuad(hull);
     if (q) candidates.push(refineQuad(orderQuad(q), e, w, h));
@@ -624,10 +1330,10 @@ export function detectPageQuad(gray: Uint8Array, w: number, h: number): PageQuad
     if (sides) candidates.push(refineQuad(orderQuad(sides), e, w, h));
   }
 
-  let best: number[] | null = null;
-  let bestScore = 0;
   for (const q of candidates) {
-    const s = scoreQuad(q, gr, w, h);
+    const smooth = borderSmoothness(q, tex, w, h);
+    if (smooth < 0.5) continue;
+    const s = scoreQuad(q, gr, w, h, P) * smooth;
     if (s > bestScore) {
       bestScore = s;
       best = q;

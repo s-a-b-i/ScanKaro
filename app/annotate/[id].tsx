@@ -401,6 +401,7 @@ export default function AnnotateScreen() {
                       selected={selected === s.id}
                       onSelect={() => setSelected(s.id)}
                       onMove={(x, y) => moveMark(s.id, x, y)}
+                      onDelete={deleteSelected}
                     >
                       <Image
                         source={{ uri: s.uri }}
@@ -418,6 +419,7 @@ export default function AnnotateScreen() {
                       selected={selected === t.id}
                       onSelect={() => setSelected(t.id)}
                       onMove={(x, y) => moveMark(t.id, x, y)}
+                      onDelete={deleteSelected}
                     >
                       <Text
                         style={{

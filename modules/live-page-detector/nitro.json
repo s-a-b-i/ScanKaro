@@ -1,0 +1,20 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["pagedetector"],
+  "ios": {
+    "iosModuleName": "PageDetector"
+  },
+  "android": {
+    "androidNamespace": ["pagedetector"],
+    "androidCxxLibName": "PageDetector"
+  },
+  "autolinking": {
+    "PageDetector": {
+      "all": {
+        "language": "c++",
+        "implementationClassName": "HybridPageDetector"
+      }
+    }
+  },
+  "ignorePaths": ["**/node_modules"]
+}
