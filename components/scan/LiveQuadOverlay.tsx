@@ -6,7 +6,7 @@
 import { Canvas, Path, Skia } from '@shopify/react-native-skia';
 import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
-import { Easing, type SharedValue, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Easing, interpolateColor, type SharedValue, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
 
 type Pt = { x: number; y: number };
 
@@ -19,7 +19,11 @@ type Props = {
   height: number;
 };
 
-const GLIDE = { duration: 140, easing: Easing.out(Easing.quad) };
+/** Searching / found (blue) and steady, about to capture (green). */
+const BLUE = '#62C0F2';
+const GREEN = '#34D399';
+
+const GLIDE = { duration: 70, easing: Easing.out(Easing.quad) };
 
 export function LiveQuadOverlay({ points, progress, width, height }: Props) {
   const xs = [useSharedValue(0), useSharedValue(0), useSharedValue(0), useSharedValue(0)];
@@ -55,12 +59,13 @@ export function LiveQuadOverlay({ points, progress, width, height }: Props) {
   const opacity = useDerivedValue(() => visible.get());
   const fillOpacity = useDerivedValue(() => visible.get() * (0.16 + 0.12 * prog.get()));
   const ringEnd = useDerivedValue(() => prog.get());
+  const tint = useDerivedValue(() => interpolateColor(prog.get(), [0, 0.6, 1], [BLUE, BLUE, GREEN]));
   const ringOpacity = useDerivedValue(() => (prog.get() > 0.01 ? visible.get() : 0));
 
   return (
     <Canvas style={[StyleSheet.absoluteFill, { width, height }]} pointerEvents="none">
-      <Path path={path} color="#62C0F2" opacity={fillOpacity} />
-      <Path path={path} color="#62C0F2" style="stroke" strokeWidth={3} strokeJoin="round" opacity={opacity} />
+      <Path path={path} color={tint} opacity={fillOpacity} />
+      <Path path={path} color={tint} style="stroke" strokeWidth={3} strokeJoin="round" opacity={opacity} />
       {/* Auto-capture: a white line runs around the outline while the page holds still. */}
       <Path path={path} color="#FFFFFF" style="stroke" strokeWidth={5} strokeJoin="round" strokeCap="round" start={0} end={ringEnd} opacity={ringOpacity} />
     </Canvas>

@@ -7,6 +7,9 @@ const config = getDefaultConfig(__dirname);
 // Firebase JS SDK — Metro package.json "exports" conflict (Expo SDK 53+)
 // https://docs.expo.dev/guides/using-firebase/#configure-metro
 config.resolver.sourceExts.push('cjs');
+
+// On-device page-corner models bundled as assets (utils/pageModels.ts).
+config.resolver.assetExts.push('onnx');
 config.resolver.unstable_enablePackageExports = false;
 
 // Never bundle or watch native build output: after an Android build these folders hold

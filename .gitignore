@@ -42,5 +42,6 @@ backend/node_modules/
 backend/dist/
 backend/.env
 
-# Native build output of the app's own Expo modules
+# Native build output of local modules
 modules/*/android/build/
+modules/*/android/.cxx/

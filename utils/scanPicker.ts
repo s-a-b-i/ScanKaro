@@ -27,7 +27,8 @@ async function ensurePermission(
   return false;
 }
 
-export async function pickScanImage(): Promise<string | null> {
+/** One photo from the gallery; `crop` opens the system crop screen first (framing a signature). */
+export async function pickScanImage(crop = false): Promise<string | null> {
   const allowed = await ensurePermission(
     () => ImagePicker.requestMediaLibraryPermissionsAsync(),
     'Photo library',
@@ -38,7 +39,7 @@ export async function pickScanImage(): Promise<string | null> {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.85,
-      allowsEditing: false,
+      allowsEditing: crop,
     });
 
     if (result.canceled || !result.assets[0]?.uri) {
@@ -52,7 +53,7 @@ export async function pickScanImage(): Promise<string | null> {
   }
 }
 
-export async function pickScanCamera(): Promise<string | null> {
+export async function pickScanCamera(crop = false): Promise<string | null> {
   const cameraAllowed = await ensurePermission(
     () => ImagePicker.requestCameraPermissionsAsync(),
     'Camera',
@@ -72,7 +73,7 @@ export async function pickScanCamera(): Promise<string | null> {
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ['images'],
       quality: 0.85,
-      allowsEditing: false,
+      allowsEditing: crop,
     });
 
     if (result.canceled || !result.assets[0]?.uri) {

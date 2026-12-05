@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Alert, LayoutChangeEvent, Modal, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, LayoutChangeEvent, Modal, Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { saveSignature, SavedSignature } from '../../services/signatures';
 import { renderSignaturePng, Stroke } from '../../utils/ink';
+import { pickScanCamera, pickScanImage } from '../../utils/scanPicker';
+import { signatureFromPhoto } from '../../utils/signatureFromPhoto';
 import { Icon } from '../Icon';
 import { InkCanvas } from './InkCanvas';
 
@@ -16,11 +18,34 @@ type SignaturePadProps = {
   onCancel: () => void;
 };
 
-/** Draw a signature with a finger; saved as a transparent PNG for reuse. */
+/**
+ * Draw a signature with a finger, or take it from a photo of one signed on paper; saved as a
+ * transparent PNG for reuse.
+ */
 export function SignaturePad({ visible, onSaved, onCancel }: SignaturePadProps) {
   const insets = useSafeAreaInsets();
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [lifting, setLifting] = useState(false);
+
+  const fromPhoto = async (camera: boolean) => {
+    const uri = camera ? await pickScanCamera(true) : await pickScanImage(true);
+    if (!uri) return;
+    setLifting(true);
+    try {
+      const saved = await signatureFromPhoto(uri);
+      if (!saved) {
+        Alert.alert('No signature found', 'Use a photo of the signature on plain paper, in good light, cropped close around it.');
+        return;
+      }
+      setStrokes([]);
+      onSaved(saved);
+    } catch (e) {
+      Alert.alert('Could not read the photo', e instanceof Error ? e.message : 'Try another photo.');
+    } finally {
+      setLifting(false);
+    }
+  };
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -82,6 +107,31 @@ export function SignaturePad({ visible, onSaved, onCancel }: SignaturePadProps) 
           ) : null}
         </View>
 
+        <Text className="mb-2 mt-6 font-inter-medium text-[14px] text-on-surface-variant">Signed on paper? Use a photo of it</Text>
+        <View className="flex-row gap-3">
+          <Pressable
+            onPress={() => void fromPhoto(true)}
+            disabled={lifting}
+            accessibilityLabel="Take a photo of a signature"
+            className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-surface-container active:opacity-80"
+          >
+            <Icon name="photo-camera" size={20} className="text-on-surface" />
+            <Text className="font-inter-medium text-[15px] text-on-surface">Camera</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void fromPhoto(false)}
+            disabled={lifting}
+            accessibilityLabel="Choose a signature photo from the gallery"
+            className="h-12 flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-surface-container active:opacity-80"
+          >
+            <Icon name="photo-library" size={20} className="text-on-surface" />
+            <Text className="font-inter-medium text-[15px] text-on-surface">Gallery</Text>
+          </Pressable>
+        </View>
+        <Text className="mt-2 font-inter text-[12px] text-on-surface-variant">
+          Crop close around the signature. The paper is removed; only the ink is kept.
+        </Text>
+
         <View className="flex-1" />
         <View className="flex-row gap-3">
           <Pressable
@@ -98,6 +148,14 @@ export function SignaturePad({ visible, onSaved, onCancel }: SignaturePadProps) 
           </Pressable>
         </View>
       </View>
+      {lifting ? (
+        <View className="absolute inset-0 items-center justify-center bg-black/40">
+          <View className="items-center rounded-3xl bg-surface px-8 py-6">
+            <ActivityIndicator size="large" />
+            <Text className="mt-3 font-inter-medium text-[15px] text-on-surface">Lifting the signature…</Text>
+          </View>
+        </View>
+      ) : null}
       </GestureHandlerRootView>
     </Modal>
   );
