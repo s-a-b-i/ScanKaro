@@ -1,5 +1,5 @@
 /**
- * Reading files opened from other apps ("Open with ScanKaro") or picked from the phone,
+ * Reading files opened from other apps ("Open with OmniKit") or picked from the phone,
  * and turning them into something the viewer can draw. Everything runs on the device:
  * Word / Excel / PowerPoint / OpenDocument files are zip archives of XML, read with fflate
  * and a small XML reader. Pure functions here; the screen is app/file-viewer.tsx.

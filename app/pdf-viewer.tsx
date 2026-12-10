@@ -1,6 +1,8 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, Image, Pressable, Text, useWindowDimensions, View } from 'react-native';
+
+import { Spinner as ActivityIndicator } from '../components/Loaders';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '../components/Icon';

@@ -63,7 +63,7 @@ export function SetPinSheet({ visible, mode, onDone, onCancel }: SetPinSheetProp
     mode === 'verify'
       ? 'Confirm it is you.'
       : first === null
-        ? 'You will need it to open ScanKaro.'
+        ? 'You will need it to open OmniKit.'
         : 'Confirm your new PIN.';
 
   return (

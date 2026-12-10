@@ -123,7 +123,7 @@ export async function imagesToPdf(
   const pageSize = options.pageSize ?? 'a4';
   const doc = await PDFDocument.create();
   doc.setTitle(options.title);
-  doc.setProducer('ScanKaro');
+  doc.setProducer('OmniKit');
   const font = options.searchable ? await doc.embedFont(StandardFonts.Helvetica) : null;
 
   let preview: string | undefined;
@@ -180,7 +180,7 @@ export async function mergePdfs(pdfUris: string[], title: string): Promise<PdfFi
   if (pdfUris.length < 2) throw new Error('Pick at least two PDFs to merge.');
   const out = await PDFDocument.create();
   out.setTitle(title);
-  out.setProducer('ScanKaro');
+  out.setProducer('OmniKit');
   for (const uri of pdfUris) {
     const src = await loadPdf(uri);
     const pages = await out.copyPages(src, src.getPageIndices());
@@ -219,7 +219,7 @@ export async function extractPages(uri: string, pageIndices: number[], title: st
   const src = await loadPdf(uri);
   const out = await PDFDocument.create();
   out.setTitle(title);
-  out.setProducer('ScanKaro');
+  out.setProducer('OmniKit');
   const pages = await out.copyPages(src, pageIndices);
   pages.forEach((p) => out.addPage(p));
   return savePdf(out, title);
@@ -231,7 +231,7 @@ export async function splitPdf(uri: string, baseTitle: string): Promise<PdfFile[
   const files: PdfFile[] = [];
   for (const index of src.getPageIndices()) {
     const out = await PDFDocument.create();
-    out.setProducer('ScanKaro');
+    out.setProducer('OmniKit');
     const [page] = await out.copyPages(src, [index]);
     out.addPage(page);
     files.push(await savePdf(out, `${baseTitle} - page ${index + 1}`));
@@ -370,7 +370,7 @@ export async function imagesToSheets(imageUris: string[], title: string, perShee
   if (imageUris.length === 0) throw new Error('No pages to print.');
   const doc = await PDFDocument.create();
   doc.setTitle(title);
-  doc.setProducer('ScanKaro');
+  doc.setProducer('OmniKit');
   const [a4w, a4h] = PAGE_POINTS.a4;
   const [sheetW, sheetH] = perSheet === 2 ? [a4h, a4w] : [a4w, a4h];
   const cols = perSheet === 1 ? 1 : 2;
@@ -415,7 +415,7 @@ export async function imageAtTrueSize(
 ): Promise<PdfFile> {
   const doc = await PDFDocument.create();
   doc.setTitle(title);
-  doc.setProducer('ScanKaro');
+  doc.setProducer('OmniKit');
   const [pageW, pageH] = PAGE_POINTS.a4;
   const w = widthInches * 72;
   const h = heightInches * 72;
@@ -472,7 +472,7 @@ export async function resizePdf(uri: string, size: PaperSize, title: string): Pr
   const src = await loadPdf(uri);
   const out = await PDFDocument.create();
   out.setTitle(src.getTitle() ?? title);
-  out.setProducer('ScanKaro');
+  out.setProducer('OmniKit');
   const [pw, ph] = PAPER_SIZES.find((p) => p.key === size)!.points;
   const pages = src.getPages();
   const embedded = await out.embedPages(pages);

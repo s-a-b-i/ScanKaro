@@ -5,7 +5,9 @@
  */
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, LayoutChangeEvent, Pressable, Text, View } from 'react-native';
+import { Alert, Image, LayoutChangeEvent, Pressable, Text, View } from 'react-native';
+
+import { Spinner as ActivityIndicator } from '../components/Loaders';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { InkCanvas, type ViewTransform } from '../components/annotate/InkCanvas';

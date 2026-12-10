@@ -1,5 +1,7 @@
 /** Pick one saved document for a tool (Extract text, To Excel, Sign, Print…). */
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+
+import { Spinner as ActivityIndicator } from './Loaders';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useApp } from '../context/AppProvider';

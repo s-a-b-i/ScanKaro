@@ -106,7 +106,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   const forgotPin = () => {
     Alert.alert(
       'Forgot your PIN?',
-      "Confirm it's you with your phone's screen lock to turn the ScanKaro lock off. Your documents stay on this phone.",
+      "Confirm it's you with your phone's screen lock to turn the OmniKit lock off. Your documents stay on this phone.",
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -148,7 +148,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
             <>
               <PinPad
                 title="Enter your PIN"
-                subtitle="ScanKaro is locked"
+                subtitle="OmniKit is locked"
                 message={message}
                 value={pin}
                 onChange={(v) => void onPinChange(v)}

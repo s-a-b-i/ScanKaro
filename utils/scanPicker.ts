@@ -14,7 +14,7 @@ async function ensurePermission(
   if (!result.canAskAgain) {
     Alert.alert(
       `${label} permission required`,
-      `Enable ${label.toLowerCase()} access for ScanKaro in your device Settings.`,
+      `Enable ${label.toLowerCase()} access for OmniKit in your device Settings.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Open Settings', onPress: () => Linking.openSettings() },

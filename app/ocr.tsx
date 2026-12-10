@@ -1,7 +1,9 @@
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, Text, TextInput, View } from 'react-native';
+
+import { Spinner as ActivityIndicator } from '../components/Loaders';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '../components/Icon';
@@ -52,7 +54,7 @@ export default function OcrScreen() {
           setStatus(null);
           Alert.alert(
             `${lang.label} needs the server`,
-            `On-device recognition supports English, other Latin-script languages and Hindi. ${lang.label} uses the ScanKaro server, which is not connected.`,
+            `On-device recognition supports English, other Latin-script languages and Hindi. ${lang.label} uses the OmniKit server, which is not connected.`,
           );
           return;
         }
@@ -264,7 +266,7 @@ export default function OcrScreen() {
                       {lang.label}
                     </Text>
                     <Text className="font-inter text-[12px] text-on-surface-variant">
-                      {lang.engine === 'device' ? 'Works offline' : unavailable ? 'Needs the ScanKaro server' : 'Uses the server'}
+                      {lang.engine === 'device' ? 'Works offline' : unavailable ? 'Needs the OmniKit server' : 'Uses the server'}
                     </Text>
                   </View>
                   {language.code === lang.code ? <Icon name="check" size={22} className="text-primary" /> : null}

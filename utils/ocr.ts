@@ -1,6 +1,6 @@
 /**
  * Text recognition. Runs on the device with Google ML Kit (Play Services) for Latin-script
- * languages and Hindi; Urdu and Arabic need the ScanKaro server (Tesseract), because
+ * languages and Hindi; Urdu and Arabic need the OmniKit server (Tesseract), because
  * ML Kit has no Arabic-script model.
  */
 import TextRecognition, { TextRecognitionScript } from '@react-native-ml-kit/text-recognition';
@@ -13,7 +13,7 @@ import { Block, orderBlocks } from './readingOrder';
 export type OcrLanguage = {
   code: string;
   label: string;
-  /** "device": ML Kit on the phone. "server": needs the ScanKaro backend. */
+  /** "device": ML Kit on the phone. "server": needs the OmniKit backend. */
   engine: 'device' | 'server';
   script?: TextRecognitionScript;
 };
@@ -62,7 +62,7 @@ export async function recognizePages(
   onProgress?: (done: number, total: number) => void,
 ): Promise<string> {
   if (language.engine !== 'device' || !language.script) {
-    throw new Error(`${language.label} text recognition needs the ScanKaro server.`);
+    throw new Error(`${language.label} text recognition needs the OmniKit server.`);
   }
   const parts: string[] = [];
   for (let i = 0; i < pageUris.length; i++) {

@@ -35,6 +35,8 @@ const TINT: Record<GlassVariant, { light: string; dark: string }> = {
  * Deliberately restrained; no streaks or glints.
  */
 export function GlassReflections({ isDark, radius, subtle }: { isDark: boolean; radius: number; subtle?: boolean }) {
+  // Flat surfaces: the shine is off.
+  if (radius >= 0) return null;
   const strength = (isDark ? 0.35 : 1) * (subtle ? 0.6 : 1);
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }]}>

@@ -44,7 +44,7 @@ function collectEntries(): Entry[] {
 export async function createBackup(onProgress?: (done: number, total: number) => void): Promise<File> {
   const entries = collectEntries();
   const date = new Date().toISOString().slice(0, 10);
-  const out = new File(Paths.cache, `ScanKaro-backup-${date}.zip`);
+  const out = new File(Paths.cache, `OmniKit-backup-${date}.zip`);
   if (out.exists) out.delete();
   out.create();
   const handle = out.open();
@@ -66,7 +66,7 @@ export async function createBackup(onProgress?: (done: number, total: number) =>
     add(
       'manifest.json',
       new TextEncoder().encode(
-        JSON.stringify({ app: 'ScanKaro', version: BACKUP_VERSION, createdAt: Date.now(), documents: docCount }),
+        JSON.stringify({ app: 'OmniKit', version: BACKUP_VERSION, createdAt: Date.now(), documents: docCount }),
       ),
     );
 
@@ -124,11 +124,12 @@ export async function openBackup(zipUri: string, existingIds: string[]): Promise
   try {
     const damaged = await extract(zipUri, work);
     const manifestFile = new File(work, 'manifest.json');
-    if (!manifestFile.exists) throw new Error('This is not a ScanKaro backup.');
+    if (!manifestFile.exists) throw new Error('This is not an OmniKit backup.');
     const manifest = JSON.parse(await manifestFile.text()) as { app?: string; version?: number; createdAt?: number };
-    if (manifest.app !== 'ScanKaro') throw new Error('This is not a ScanKaro backup.');
+    // Backups made before the rename say "ScanKaro".
+    if (!['OmniKit', 'Toolyfy', 'ScanKaro'].includes(manifest.app ?? '')) throw new Error('This is not an OmniKit backup.');
     if ((manifest.version ?? 0) > BACKUP_VERSION)
-      throw new Error('This backup is from a newer ScanKaro. Update the app first.');
+      throw new Error('This backup is from a newer OmniKit. Update the app first.');
     const indexFile = new File(work, 'library', 'library.json');
     if (!indexFile.exists) throw new Error('This backup has no library index.');
     const index = JSON.parse(await indexFile.text()) as {

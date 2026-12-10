@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { ActivityIndicator, Alert, LayoutChangeEvent, Modal, Pressable, Text, View } from 'react-native';
+import { Alert, LayoutChangeEvent, Modal, Pressable, Text, View } from 'react-native';
+
+import { Spinner as ActivityIndicator } from '../Loaders';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 

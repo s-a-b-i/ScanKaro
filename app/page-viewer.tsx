@@ -5,7 +5,9 @@
  */
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Alert, FlatList, Pressable, Text, useWindowDimensions, View } from 'react-native';
+
+import { Spinner as ActivityIndicator } from '../components/Loaders';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ZoomableImage } from '../components/document/ZoomableImage';
