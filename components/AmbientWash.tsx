@@ -5,7 +5,12 @@ import { accent } from '../constants/brand';
 import { useTheme } from '../constants/theme';
 
 /** Soft sky-blue wash behind the top of a screen; fades into the page background. */
-export function AmbientWash({ height = 320 }: { height?: number }) {
+export function AmbientWash(_props: { height?: number }) {
+  // Flat page background: no wash.
+  return null;
+}
+
+export function AmbientWashGradient({ height = 320 }: { height?: number }) {
   const { isDark } = useTheme();
   return (
     <LinearGradient

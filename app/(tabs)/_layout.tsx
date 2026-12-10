@@ -134,6 +134,22 @@ function SkyTabBar({ state, navigation }: any) {
     }, [reveal]),
   );
 
+  // Build the other tabs quietly a moment after launch: the first visit to a tab (Tools is a
+  // big screen) otherwise takes a few seconds on a slow phone, which feels like a dead tap.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      for (const name of ['tools', 'folders', 'settings']) {
+        try {
+          navigation.preload(name);
+        } catch {
+          // Older navigation: tabs load on first visit.
+        }
+      }
+    }, 2500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const activeName = state.routes[state.index]?.name;
   const activeIndex = Math.max(0, TABS.findIndex((t) => t.name === activeName));
 
@@ -162,17 +178,23 @@ function SkyTabBar({ state, navigation }: any) {
       />
 
       <View pointerEvents="box-none" style={[styles.wrap, { bottom }]}>
-        <View style={[styles.bar, { shadowColor: isDark ? '#000' : '#1A5C8A' }]}>
-          <View style={[StyleSheet.absoluteFill, styles.clip]}>
-            <GlassBackground radius={RADIUS} />
-          </View>
+        <View
+          style={[
+            styles.bar,
+            {
+              backgroundColor: a.bar,
+              borderColor: isDark ? '#262626' : '#e2e8f0',
+              shadowColor: isDark ? '#000' : '#0f172a',
+            },
+          ]}
+        >
           <View style={styles.row} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
             {rowW > 0 ? (
               <Animated.View
                 pointerEvents="none"
                 style={[
                   styles.pill,
-                  { backgroundColor: isDark ? 'rgba(122,167,255,0.16)' : 'rgba(26,86,219,0.10)', borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.9)' },
+                  { backgroundColor: isDark ? 'rgba(96,165,250,0.16)' : 'rgba(37,99,235,0.10)', borderColor: 'transparent' },
                   pillStyle,
                 ]}
               />
@@ -199,14 +221,7 @@ function SkyTabBar({ state, navigation }: any) {
             style={[styles.fab, { backgroundColor: a.button[1], shadowColor: isDark ? '#000' : '#1a56db' }]}
           >
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fabClip]}>
-              <LinearGradient colors={a.button} start={{ x: 0.15, y: 0 }} end={{ x: 0.85, y: 1 }} style={StyleSheet.absoluteFill} />
-              {/* A soft gloss on the top half. */}
-              <LinearGradient
-                colors={['rgba(255,255,255,0.28)', 'rgba(255,255,255,0)']}
-                locations={[0, 0.55]}
-                style={StyleSheet.absoluteFill}
-              />
-              <View style={[StyleSheet.absoluteFill, styles.rim]} />
+              <View style={[StyleSheet.absoluteFill, { backgroundColor: a.button[1] }]} />
             </View>
             <Icon name="document-scanner" size={27} dim={false} className="text-[#ffffff]" />
           </Pressable>
@@ -249,9 +264,11 @@ const styles = StyleSheet.create({
   bar: {
     height: HEIGHT,
     borderRadius: RADIUS,
-    shadowOpacity: 0.14,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 10 },
+    borderWidth: 1,
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 10,
   },
   clip: { borderRadius: RADIUS, overflow: 'hidden' },
   row: { position: 'absolute', left: PAD, right: PAD, top: PAD, bottom: PAD, flexDirection: 'row' },

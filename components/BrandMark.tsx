@@ -1,5 +1,5 @@
 /**
- * The ScanKaro logo: a page inside scanner corner brackets with one blue scan line, on
+ * The OmniKit logo: a page inside scanner corner brackets with one blue scan line, on
  * an ink tile. Same drawing as the launcher icon and splash (generated from these paths),
  * so the logo looks identical everywhere.
  */
@@ -12,7 +12,7 @@ type Props = {
   accessibilityLabel?: string;
 };
 
-export function BrandMark({ size = 64, shape = 'tile', accessibilityLabel = 'ScanKaro' }: Props) {
+export function BrandMark({ size = 64, shape = 'tile', accessibilityLabel = 'OmniKit' }: Props) {
   const scale = shape === 'mark' ? 1 : shape === 'circle' ? 0.8 : 0.86;
   return (
     <Svg width={size} height={size} viewBox="0 0 1024 1024" accessibilityLabel={accessibilityLabel} accessible>

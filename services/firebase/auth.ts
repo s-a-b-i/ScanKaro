@@ -23,7 +23,7 @@ const DEFAULT_AVATAR =
 function mapFirebaseUser(user: User): UserProfile {
   return {
     uid: user.uid,
-    name: user.displayName ?? user.email?.split('@')[0] ?? 'ScanKaro User',
+    name: user.displayName ?? user.email?.split('@')[0] ?? 'OmniKit User',
     email: user.email ?? '',
     plan: 'Free',
     avatar: user.photoURL ?? DEFAULT_AVATAR,

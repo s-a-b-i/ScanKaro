@@ -12,6 +12,11 @@ import { useTheme } from '../constants/theme';
 type Glow = { id: string; cx: number; cy: number; r: number; color: string; opacity: number };
 
 export function FrostBackdrop() {
+  // Flat page background: the coloured glows are off.
+  return null;
+}
+
+export function FrostBackdropGlow() {
   const { isDark } = useTheme();
   const { width: W, height: H } = useWindowDimensions();
 

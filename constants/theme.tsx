@@ -51,11 +51,11 @@ function useSystemScheme(): ColorSchemeName {
   return scheme;
 }
 
-/** The appearance in effect: the saved choice, or the old Dark Mode switch, or the phone's. */
+/** The appearance in effect: the saved choice, or the old Dark Mode switch, or light. */
 export function resolveAppearance(settings: { appearance?: Appearance; darkMode?: boolean } | null | undefined): Appearance {
   if (settings?.appearance) return settings.appearance;
-  // People who switched Dark Mode on before keep it; everyone else follows the phone.
-  return settings?.darkMode ? 'dark' : 'system';
+  // People who switched Dark Mode on before keep it; everyone else starts in the white theme.
+  return settings?.darkMode ? 'dark' : 'light';
 }
 
 /**

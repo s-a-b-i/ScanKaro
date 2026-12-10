@@ -77,14 +77,14 @@ export async function setBiometricEnabled(enabled: boolean): Promise<void> {
 
 /**
  * Forgot-PIN check: the phone's own screen lock (its PIN, pattern, password or
- * fingerprint) proves the owner is holding the phone, with or without a ScanKaro account.
+ * fingerprint) proves the owner is holding the phone, with or without an OmniKit account.
  */
 export async function verifyPhoneOwner(): Promise<'ok' | 'failed' | 'no-screen-lock'> {
   try {
     const level = await LocalAuthentication.getEnrolledLevelAsync();
     if (level === LocalAuthentication.SecurityLevel.NONE) return 'no-screen-lock';
     const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Confirm it is you to reset your ScanKaro PIN',
+      promptMessage: 'Confirm it is you to reset your OmniKit PIN',
       // Here the phone's screen lock IS the check, so allow its PIN/pattern too.
       disableDeviceFallback: false,
     });
@@ -98,7 +98,7 @@ export async function verifyPhoneOwner(): Promise<'ok' | 'failed' | 'no-screen-l
 export async function unlockWithBiometrics(): Promise<boolean> {
   try {
     const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Unlock ScanKaro',
+      promptMessage: 'Unlock OmniKit',
       cancelLabel: 'Use PIN',
       // The in-app PIN is the fallback, not the phone's own screen lock.
       disableDeviceFallback: true,

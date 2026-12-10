@@ -2,9 +2,8 @@
  * The primary action on dark editing screens (Crop, Enhance, Annotate): a sky-to-cerulean
  * gradient pill with white text, the same as the camera and the welcome screens.
  */
-import { LinearGradient } from 'expo-linear-gradient';
 import { ComponentProps, ReactNode } from 'react';
-import { StyleSheet, Text, ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, ViewStyle } from 'react-native';
 
 import { ACCENT } from '../constants/brand';
 import { Icon } from './Icon';
@@ -47,12 +46,7 @@ export function SkyButton({
         style,
       ]}
     >
-      <LinearGradient
-        colors={ACCENT.light.button}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[StyleSheet.absoluteFill, { borderRadius: height / 2 }]}
-      />
+      <View style={[StyleSheet.absoluteFill, { borderRadius: height / 2, backgroundColor: ACCENT.light.button[1] }]} />
       {iconOnly ? null : <Text className="font-inter-semibold text-[16px] text-[#ffffff]">{label}</Text>}
       {icon ? <Icon name={icon} size={iconOnly ? 24 : 20} dim={false} className="text-[#ffffff]" /> : null}
       {children}

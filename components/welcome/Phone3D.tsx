@@ -135,20 +135,11 @@ export function Phone3D({ tilt, active, scale, isDark, children }: Props) {
           ))}
 
           <Animated.View style={[styles.face, front]}>
-            <LinearGradient colors={['#0b1118', '#05080c', '#121a24']} locations={[0, 0.6, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 36 }]} />
+            <View style={[StyleSheet.absoluteFill, { borderRadius: 36, backgroundColor: '#0b1118' }]} />
             <View style={styles.rim} pointerEvents="none" />
-            <View style={[styles.screen, { backgroundColor: isDark ? '#132029' : '#ffffff' }]}>
+            <View style={[styles.screen, { backgroundColor: isDark ? '#000000' : '#ffffff' }]}>
               {children}
               <View style={styles.island} />
-              <Animated.View pointerEvents="none" style={[styles.glare, glare]}>
-                <LinearGradient
-                  colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.20)', 'rgba(255,255,255,0.05)', 'rgba(255,255,255,0)']}
-                  locations={[0.4, 0.47, 0.52, 0.58]}
-                  start={{ x: 0, y: 0.25 }}
-                  end={{ x: 1, y: 0.75 }}
-                  style={StyleSheet.absoluteFill}
-                />
-              </Animated.View>
             </View>
           </Animated.View>
         </Animated.View>

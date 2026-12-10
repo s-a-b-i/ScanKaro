@@ -2,7 +2,9 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarcodeScanningResult, CameraView, scanFromURLAsync, useCameraPermissions } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ActivityIndicator, Alert, AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { Spinner as ActivityIndicator } from '../components/Loaders';
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -757,7 +759,7 @@ export default function ScanScreen() {
           </View>
           <Text className="text-center font-inter-bold text-[22px] text-[#ffffff]">Allow the camera</Text>
           <Text className="mt-2 text-center font-inter text-[15px] leading-[21px]" style={{ color: 'rgba(255,255,255,0.72)' }}>
-            ScanKaro needs the camera to scan pages and codes. You can also import a photo below.
+            OmniKit needs the camera to scan pages and codes. You can also import a photo below.
           </Text>
           <Pressable
             onPress={() => void requestPermission()}

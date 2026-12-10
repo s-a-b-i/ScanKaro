@@ -14,19 +14,23 @@ import { PlayfairDisplay_700Bold } from '@expo-google-fonts/playfair-display';
 import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AppProvider } from '../context/AppProvider';
+import { DialogHost } from '../components/DialogHost';
 import { AppLockGate } from '../components/lock/AppLockGate';
 import { ReminderSync } from '../components/ReminderSync';
+import { ShareLinkHandler } from '../components/ShareLinkHandler';
 import { ToastProvider } from '../components/Toast';
 import { ThemeProvider } from '../constants/theme';
 import { ScanProvider } from '../context/ScanProvider';
 import { emptyOldTrash } from '../services/local/library';
 import { loadPageModels } from '../utils/pageModels';
 import { clearTempFiles } from '../utils/tempFiles';
+import { hasSeenOnboarding, markOnboardingSeen } from '../utils/onboarding';
+import { WelcomeTour } from './onboarding';
 
 if (typeof global.Buffer === 'undefined') {
   global.Buffer = Buffer;
@@ -56,13 +60,25 @@ export default function RootLayout() {
     return () => clearTimeout(t);
   }, []);
 
+  // First launch: the welcome tour shows over Home (no navigation at start-up: a redirect
+  // there made the first tap that navigates do nothing).
+  const [needsTour, setNeedsTour] = useState<boolean | null>(null);
   useEffect(() => {
-    if (loaded) {
+    void hasSeenOnboarding().then((seen) => setNeedsTour(!seen));
+  }, []);
+  const finishTour = useCallback(() => {
+    setNeedsTour(false);
+    void markOnboardingSeen();
+  }, []);
+
+  const ready = loaded && needsTour !== null;
+  useEffect(() => {
+    if (ready) {
       SplashScreen.hideAsync();
     }
-  }, [loaded]);
+  }, [ready]);
 
-  if (!loaded) {
+  if (!ready) {
     return <View className="flex-1 bg-background" />;
   }
 
@@ -74,10 +90,10 @@ export default function RootLayout() {
         <ScanProvider>
         <ToastProvider>
         <ReminderSync />
+        <ShareLinkHandler />
         <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: 'transparent' } }}>
-        <Stack.Screen name="index" options={{ animation: 'fade' }} />
         <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
-        <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
         {/* Opened from the tab bar's reveal circle (same dark colour), so a fade hands off seamlessly. */}
         <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#05090D' } }} />
         <Stack.Screen name="crop" options={{ presentation: 'fullScreenModal' }} />
@@ -109,9 +125,15 @@ export default function RootLayout() {
         <Stack.Screen name="manage-pages/[id]" />
         <Stack.Screen name="annotate/[id]" options={{ presentation: 'fullScreenModal' }} />
         </Stack>
+        {needsTour ? (
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+            <WelcomeTour onFinish={finishTour} />
+          </View>
+        ) : null}
         </ToastProvider>
         </ScanProvider>
         </AppLockGate>
+        <DialogHost />
         </ThemeProvider>
       </AppProvider>
     </GestureHandlerRootView>

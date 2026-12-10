@@ -1,7 +1,7 @@
 import { AppSettings, DocumentItem, FolderItem, UserProfile } from '../../types';
 
 export const MOCK_USER: UserProfile = {
-  name: 'ScanKaro Pro',
+  name: 'OmniKit Pro',
   email: 'premium_user@example.com',
   plan: 'Pro - Annual Billing',
   avatar:

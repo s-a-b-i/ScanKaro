@@ -23,7 +23,7 @@ const LINE = '#C7DEF1';
 /** Scanner corner brackets around a sky-blue page. */
 export function ScanLogo({ size = 84 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="ScanKaro logo">
+    <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="OmniKit logo">
       <Defs>
         <LinearGradient id="lgBrk" x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor="#4FB3EC" />

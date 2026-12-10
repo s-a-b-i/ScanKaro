@@ -335,7 +335,7 @@ export default function LockerScreen() {
         <View className="mb-4 flex-row items-center gap-2 rounded-2xl bg-surface-container px-3.5 py-3">
           <Icon name="verified-user" size={18} className="text-on-surface-variant" />
           <Text className="flex-1 font-inter text-[13px] leading-[18px] text-on-surface-variant">
-            Kept in ScanKaro's private storage, hidden from your gallery and other apps. Not included in backups.
+            Kept in OmniKit's private storage, hidden from your gallery and other apps. Not included in backups.
           </Text>
         </View>
 

@@ -1,5 +1,5 @@
 /**
- * Opens any document: files sent from other apps ("Open with ScanKaro" on Android) and
+ * Opens any document: files sent from other apps ("Open with OmniKit" on Android) and
  * files picked from the phone. PDFs go to the PDF viewer; Word, Excel, PowerPoint,
  * OpenDocument, CSV, text and RTF files are drawn here from their own contents, on the
  * device. Older binary Office files (.doc/.xls/.ppt) and unknown types get a card with
@@ -11,18 +11,9 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { memo, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Image,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  TextStyle,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { FlatList, Image, Platform, Pressable, ScrollView, Text, TextStyle, useWindowDimensions, View } from 'react-native';
+
+import { Spinner as ActivityIndicator } from '../components/Loaders';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '../components/Icon';
@@ -263,7 +254,7 @@ function Body({ file }: { file: Loaded }) {
         body={
           file.kind === 'legacyOffice'
             ? 'Files saved in the old .doc, .xls or .ppt format can’t be shown here. Open it in another app, or save it as .docx, .xlsx or .pptx.'
-            : 'ScanKaro can’t show this kind of file. You can open it in another app or share it.'
+            : 'OmniKit can’t show this kind of file. You can open it in another app or share it.'
         }
       />
     );

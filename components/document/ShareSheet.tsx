@@ -4,7 +4,9 @@
  * The lock next to Close puts a password on the PDF.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { Spinner as ActivityIndicator } from '../Loaders';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemeColors, useTheme } from '../../constants/theme';

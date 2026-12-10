@@ -1,17 +1,17 @@
 /**
- * First launch only. A short splash (logo with a moving scan line, name, tagline, loader), then
- * three welcome pages, each with a 3D phone running ScanKaro:
- *   1. Scan  - the app's Home
- *   2. Edit  - a desk photo cropped into a clean page
+ * First launch only. A short splash (the OmniKit logo, name, tagline, loader), then three
+ * welcome pages, each with a 3D phone running OmniKit:
+ *   1. Hub   - Home: every tool as a circle
+ *   2. Media - songs and videos found, downloaded and saved
  *   3. Merge - four different files combined into one PDF
  * Pages swipe, and move on by themselves every few seconds until the user takes over.
  * The sun/moon switch (top right) sets the app's light or dark appearance right here.
  * Once finished or skipped, it never shows again (also if /onboarding is opened directly).
  */
 import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   Easing,
   Extrapolation,
@@ -27,43 +27,54 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path, Rect } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { EASE_OUT, PressScale } from '../components/motion';
-import { CropArt } from '../components/welcome/CropArt';
+import { BrandLoader } from '../components/Loaders';
+import { OmniLogo } from '../components/OmniLogo';
 import { Glyph } from '../components/welcome/glyphs';
-import { HomeArt } from '../components/welcome/HomeArt';
 import { F, pop, WELCOME_DARK, WELCOME_LIGHT, WelcomeColors } from '../components/welcome/kit';
-import { MergeArt } from '../components/welcome/MergeArt';
-import { Phone3D, PHONE_H, PHONE_W } from '../components/welcome/Phone3D';
+import { Phone3D, PHONE_H, PHONE_W, SCREEN_H, SCREEN_W } from '../components/welcome/Phone3D';
 import { useTheme } from '../constants/theme';
 import { useApp } from '../context/AppProvider';
-import { hasSeenOnboarding, markOnboardingSeen } from '../utils/onboarding';
 
-type PageKey = 'scan' | 'edit' | 'merge';
+type PageKey = 'home' | 'tools' | 'songs' | 'download';
 type Page = { key: PageKey; tilt: 'r' | 'l'; title: string; text: string };
 
 const PAGES: Page[] = [
   {
-    key: 'scan',
+    key: 'home',
     tilt: 'r',
-    title: 'Scan any document in seconds',
-    text: 'Point your camera. ScanKaro finds the page, straightens it and makes it sharp.',
+    title: 'Your whole toolkit, one app',
+    text: 'Scan, PDF, photo, video and music tools, one tap away on Home.',
   },
   {
-    key: 'edit',
+    key: 'tools',
     tilt: 'l',
-    title: 'Edit and perfect every scan',
-    text: 'Crop, enhance, sign and erase marks until it looks like the original.',
+    title: 'Nearly 100 tools, neatly sorted',
+    text: 'Every tool grouped by what it works on, with search and favorites.',
   },
   {
-    key: 'merge',
+    key: 'songs',
     tilt: 'r',
-    title: 'Many files, one clean PDF',
-    text: 'Combine scans, Word files and photos into a single document in one tap.',
+    title: 'Find any song, save it as MP3',
+    text: 'Search by name or browse the charts. Hear a preview, then save it.',
+  },
+  {
+    key: 'download',
+    tilt: 'l',
+    title: 'Download videos from any app',
+    text: 'Share a video from YouTube, Instagram or TikTok to OmniKit and pick the quality.',
   },
 ];
+
+/** Screenshots of the real app, light and dark. */
+const SHOTS: Record<PageKey, { light: number; dark: number }> = {
+  home: { light: require('../assets/welcome/light-home.jpg'), dark: require('../assets/welcome/dark-home.jpg') },
+  tools: { light: require('../assets/welcome/light-tools.jpg'), dark: require('../assets/welcome/dark-tools.jpg') },
+  songs: { light: require('../assets/welcome/light-songs.jpg'), dark: require('../assets/welcome/dark-songs.jpg') },
+  download: { light: require('../assets/welcome/light-download.jpg'), dark: require('../assets/welcome/dark-download.jpg') },
+};
 
 const AUTO_MS = 7000;
 const SPLASH_MS = 2200;
@@ -73,43 +84,7 @@ const AnimatedFlatList = Animated.createAnimatedComponent(FlatList<Page>);
 /* ------------------------------------------------------------------ splash */
 
 function SplashLogo({ size }: { size: number }) {
-  const reduced = useReducedMotion();
-  const beam = useSharedValue(0);
-  useEffect(() => {
-    if (!reduced) beam.set(withRepeat(withTiming(1, { duration: 2400, easing: Easing.inOut(Easing.sin) }), -1, false));
-  }, [beam, reduced]);
-  const k = size / 1024;
-  const beamStyle = useAnimatedStyle(() => {
-    const v = beam.get();
-    return {
-      opacity: interpolate(v, [0, 0.15, 0.5, 0.65, 1], [0, 1, 1, 0, 0], Extrapolation.CLAMP),
-      transform: [{ translateY: interpolate(v, [0, 0.5, 1], [-120, 120, 120]) * k }],
-    };
-  });
-  return (
-    <View style={{ width: size, height: size, borderRadius: 232 * k, overflow: 'hidden' }}>
-      <LinearGradient colors={['#4FB3EC', '#135C9B']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-      <Svg width={size} height={size} viewBox="0 0 1024 1024" style={StyleSheet.absoluteFill}>
-        <Path
-          d="M287 404V346a48 48 0 0 1 48-48h58M631 298h58a48 48 0 0 1 48 48v58M737 620v58a48 48 0 0 1-48 48h-58M393 726h-58a48 48 0 0 1-48-48v-58"
-          fill="none"
-          stroke="#fff"
-          strokeWidth={45}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <Path d="M418 356h141l74 74v213a26 26 0 0 1-26 26H418a26 26 0 0 1-26-26V382a26 26 0 0 1 26-26z" fill="#fff" />
-        <Path d="M559 356v50a24 24 0 0 0 24 24h50z" fill="#BFD9EE" />
-        <Rect x={425} y={436} width={114} height={19} rx={9.5} fill="#CFE0EE" />
-        <Rect x={425} y={574} width={175} height={19} rx={9.5} fill="#CFE0EE" />
-        <Rect x={425} y={614} width={129} height={19} rx={9.5} fill="#CFE0EE" />
-      </Svg>
-      <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: size / 2 - 13 * k * 2, height: 26 * k * 2, justifyContent: 'center' }, beamStyle]}>
-        <View style={{ position: 'absolute', left: 190 * k, right: 190 * k, height: 26 * k * 2, borderRadius: 13 * k * 2, backgroundColor: 'rgba(159,220,255,0.45)' }} />
-        <View style={{ marginHorizontal: 190 * k, height: 19 * k * 2, borderRadius: 10 * k * 2, backgroundColor: '#E8F6FF' }} />
-      </Animated.View>
-    </View>
-  );
+  return <OmniLogo size={size} />;
 }
 
 function Splash({ c, onDone }: { c: WelcomeColors; onDone: () => void }) {
@@ -143,22 +118,14 @@ function Splash({ c, onDone }: { c: WelcomeColors; onDone: () => void }) {
 
   return (
     <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-      <Animated.View style={[logo, { shadowColor: '#135c9b', shadowOpacity: 0.35, shadowRadius: 24, shadowOffset: { width: 0, height: 18 }, elevation: 12, borderRadius: 26 }]}>
+      <Animated.View style={[logo, { shadowColor: '#2563eb', shadowOpacity: 0.25, shadowRadius: 24, shadowOffset: { width: 0, height: 18 }, elevation: 12, borderRadius: 26 }]}>
         <SplashLogo size={112} />
       </Animated.View>
-      <Animated.Text style={[styles.splashName, { color: c.ink }, name]}>ScanKaro</Animated.Text>
-      <Animated.Text style={[styles.splashTag, { color: c.muted }, tag]}>Scan. Convert. Keep it safe.</Animated.Text>
-      <Animated.View style={[styles.spinner, spinner]}>
-        {Array.from({ length: 8 }, (_, k) => (
-          <View
-            key={k}
-            style={[
-              styles.spinDot,
-              { backgroundColor: c.primary, opacity: 0.25 + k * 0.1, transform: [{ rotate: `${k * 45}deg` }, { translateY: -12 }] },
-            ]}
-          />
-        ))}
-      </Animated.View>
+      <Animated.Text style={[styles.splashName, { color: c.ink }, name]}>OmniKit</Animated.Text>
+      <Animated.Text style={[styles.splashTag, { color: c.muted }, tag]}>Every tool, one kit.</Animated.Text>
+      <View style={styles.spinner}>
+        <BrandLoader size={28} />
+      </View>
     </View>
   );
 }
@@ -175,13 +142,7 @@ function BigCircle({ size, isDark }: { size: number; isDark: boolean }) {
   const s = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.035 * b.get() }] }));
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: size, height: size, borderRadius: size / 2, overflow: 'hidden' }, s]}>
-      <LinearGradient
-        colors={isDark ? ['#3a8fcf', '#1f6aa8', '#123f66'] : ['#7fd0f7', '#3aa0e4', '#1468b0']}
-        locations={[0, 0.5, 1]}
-        start={{ x: 0.15, y: 0 }}
-        end={{ x: 0.85, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: isDark ? '#1e3a8a' : '#dbeafe' }]} />
     </Animated.View>
   );
 }
@@ -272,9 +233,10 @@ function PageView({
         <BigCircle size={Math.min(width * 0.86, stageH * 0.78)} isDark={isDark} />
         <View style={{ marginTop: stageH * 0.16 }}>
           <Phone3D tilt={page.tilt} active={active} scale={phoneScale} isDark={isDark}>
-            {page.key === 'scan' ? <HomeArt c={c} isDark={isDark} active={active} /> : null}
-            {page.key === 'edit' ? <CropArt active={active} /> : null}
-            {page.key === 'merge' ? <MergeArt c={c} active={active} /> : null}
+            {/* Below the notch, top edge kept (the screenshot's status bar was cut off). */}
+            <View style={{ position: 'absolute', top: 30, left: 0, width: SCREEN_W, height: SCREEN_H - 30, overflow: 'hidden' }}>
+              <Image source={SHOTS[page.key][isDark ? 'dark' : 'light']} style={{ width: SCREEN_W, height: (SCREEN_W * 838) / 400 }} resizeMode="cover" />
+            </View>
           </Phone3D>
         </View>
         {/* The bottom of the phone and circle dissolve into the background. */}
@@ -303,8 +265,16 @@ function Dot({ index, scrollX, width, c }: { index: number; scrollX: SharedValue
 
 /* ------------------------------------------------------------------ screen */
 
-export default function OnboardingScreen() {
+/**
+ * The welcome tour as a route: opened again from Settings ("Welcome tour"); finishing goes back.
+ * (On first launch the root layout shows <WelcomeTour> over Home instead, with no navigation.)
+ */
+export default function OnboardingRoute() {
   const router = useRouter();
+  return <WelcomeTour onFinish={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)'))} />;
+}
+
+export function WelcomeTour({ onFinish }: { onFinish: () => void }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const { isDark } = useTheme();
@@ -312,16 +282,10 @@ export default function OnboardingScreen() {
   const c = isDark ? WELCOME_DARK : WELCOME_LIGHT;
 
   const listRef = useRef<FlatList<Page>>(null);
-  const [seen, setSeen] = useState<boolean | null>(null);
   const [splash, setSplash] = useState(true);
   const [index, setIndex] = useState(0);
   const [auto, setAuto] = useState(true);
   const last = index === PAGES.length - 1;
-
-  // Opened again after finishing (e.g. a refresh on /onboarding): go straight to the app.
-  useEffect(() => {
-    void hasSeenOnboarding().then(setSeen);
-  }, []);
 
   // Light/dark backgrounds cross-fade when the switch is used.
   const dark = useSharedValue(isDark ? 1 : 0);
@@ -375,9 +339,7 @@ export default function OnboardingScreen() {
     return () => clearTimeout(id);
   }, [auto, goTo, index, last, splash]);
 
-  const finish = () => {
-    void markOnboardingSeen().then(() => router.replace('/(tabs)'));
-  };
+  const finish = onFinish;
   const next = () => {
     setAuto(false);
     if (last) finish();
@@ -387,14 +349,12 @@ export default function OnboardingScreen() {
     void updateSettings({ appearance: isDark ? 'light' : 'dark' });
   };
 
-  if (seen === null) return <View style={{ flex: 1, backgroundColor: c.bg[2] }} />;
-  if (seen) return <Redirect href="/(tabs)" />;
 
   return (
     <View style={{ flex: 1 }}>
-      <LinearGradient colors={WELCOME_LIGHT.bg} locations={[0, 0.46, 0.7]} style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: WELCOME_LIGHT.bg[2] }]} />
       <Animated.View style={[StyleSheet.absoluteFill, darkBg]} pointerEvents="none">
-        <LinearGradient colors={WELCOME_DARK.bg} locations={[0, 0.46, 0.7]} style={StyleSheet.absoluteFill} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: WELCOME_DARK.bg[2] }]} />
       </Animated.View>
 
       {splash ? (
@@ -455,7 +415,7 @@ export default function OnboardingScreen() {
                 wrapperStyle={{ flex: last ? 1 : 1.25 }}
                 style={[styles.btn, styles.next]}
               >
-                <LinearGradient colors={['#4fb3ec', '#135c9b']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { borderRadius: 25 }]} />
+                <View style={[StyleSheet.absoluteFill, { borderRadius: 25, backgroundColor: '#2563eb' }]} />
                 <Text style={[styles.btnText, { color: '#fff' }]}>{last ? 'Get Started' : 'Next'}</Text>
                 <Glyph name="arrow" size={18} color="#fff" sw={2.2} />
               </PressScale>
@@ -471,7 +431,7 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
   splashName: { marginTop: 18, fontSize: 34, fontFamily: F.bold, letterSpacing: -1 },
   splashTag: { marginTop: 4, fontSize: 14, fontFamily: F.medium },
-  spinner: { position: 'absolute', bottom: 80, left: '50%', marginLeft: -15, width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  spinner: { position: 'absolute', bottom: 80, left: '50%', marginLeft: -14, width: 28, height: 28 },
   spinDot: { position: 'absolute', width: 6, height: 6, borderRadius: 3 },
   switch: { width: 54, height: 28, borderRadius: 14, borderWidth: 1, justifyContent: 'center' },
   switchTrack: { ...StyleSheet.absoluteFillObject, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 8 },

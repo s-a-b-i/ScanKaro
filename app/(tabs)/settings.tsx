@@ -1,6 +1,8 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
+
+import { Spinner as ActivityIndicator } from '../../components/Loaders';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FrostBackdrop } from '../../components/FrostBackdrop';
@@ -69,7 +71,7 @@ export default function SettingsScreen() {
     setPinFlow(null);
     if (flow === 'disable') await disableLock();
     await refreshSecurity();
-    if (flow === 'enable') Alert.alert('App lock is on', 'You will be asked for your PIN when opening ScanKaro.');
+    if (flow === 'enable') Alert.alert('App lock is on', 'You will be asked for your PIN when opening OmniKit.');
     if (flow === 'change-create') Alert.alert('PIN changed');
   };
 
@@ -228,7 +230,7 @@ export default function SettingsScreen() {
               icon="lock"
               color="green"
               label="App lock"
-              subtitle="Ask for a PIN when opening ScanKaro"
+              subtitle="Ask for a PIN when opening OmniKit"
               showChevron={false}
               toggle={{ value: lockOn, onChange: (v) => setPinFlow(v ? 'enable' : 'disable') }}
             />
@@ -279,7 +281,7 @@ export default function SettingsScreen() {
               icon="cloud-download"
               color="indigo"
               label="Restore from backup"
-              subtitle="Check a ScanKaro .zip and pick what to restore"
+              subtitle="Check an OmniKit .zip and pick what to restore"
               onPress={() => void handleRestore()}
             />
           </SettingsGroup>
@@ -292,7 +294,7 @@ export default function SettingsScreen() {
               icon="folder"
               color="teal"
               label="Documents"
-              subtitle={appConfig.cloud.enabled ? 'Stored in your ScanKaro cloud' : 'Saved on this device'}
+              subtitle={appConfig.cloud.enabled ? 'Stored in your OmniKit cloud' : 'Saved on this device'}
               value={storage ? formatBytes(storage.library) : '…'}
               showChevron={false}
             />
@@ -324,8 +326,21 @@ export default function SettingsScreen() {
           </SettingsGroup>
         </View>
 
+        <View className="mt-6">
+          <SectionHeader title="Help" />
+          <SettingsGroup>
+            <SettingRow
+              icon="auto-awesome"
+              color="blue"
+              label="Welcome tour"
+              subtitle="See what OmniKit can do"
+              onPress={() => router.push({ pathname: '/onboarding', params: { preview: '1' } })}
+            />
+          </SettingsGroup>
+        </View>
+
         <Text className="mt-6 text-center font-inter text-label-md text-on-surface-variant">
-          ScanKaro v{appConfig.app.version}
+          OmniKit v{appConfig.app.version}
           {appConfig.cloud.enabled ? ' · Cloud storage' : ' · Saved on this device'}
         </Text>
       </ScrollView>

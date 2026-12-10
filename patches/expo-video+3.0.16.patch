@@ -1,0 +1,18 @@
+diff --git a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/DefaultLoadControl.java b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/DefaultLoadControl.java
+index 9ac55d6..e2542b1 100644
+--- a/node_modules/expo-video/android/src/main/java/expo/modules/video/player/DefaultLoadControl.java
++++ b/node_modules/expo-video/android/src/main/java/expo/modules/video/player/DefaultLoadControl.java
+@@ -393,6 +393,13 @@ public class DefaultLoadControl implements LoadControl {
+     return allocator;
+   }
+ 
++  // Media3 1.9 (which the app runs, via CameraX) made this the abstract method and dropped the
++  // one above; without it every video crashes with AbstractMethodError. No @Override: this
++  // module compiles against Media3 1.8, where the method doesn't exist yet.
++  public Allocator getAllocator(PlayerId playerId) {
++    return allocator;
++  }
++
+   @Override
+   public long getBackBufferDurationUs(PlayerId playerId) {
+     return backBufferDurationUs;
