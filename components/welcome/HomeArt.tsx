@@ -86,7 +86,7 @@ export function HomeArt({ c, isDark, active }: { c: WelcomeColors; isDark: boole
         </View>
         <View style={{ flex: 1, marginLeft: 6 }}>
           <Text style={[styles.t, { fontSize: 6.2, color: c.muted, fontFamily: F.medium }]}>Good afternoon</Text>
-          <Text style={[styles.t, { fontSize: 10.5, color: c.ink, fontFamily: F.bold, letterSpacing: -0.3 }]}>OmniKit</Text>
+          <Text style={[styles.t, { fontSize: 10.5, color: c.ink, fontFamily: F.bold, letterSpacing: -0.3 }]}>DoItAll</Text>
         </View>
         <View style={[styles.round, { backgroundColor: c.s2 }]}><Glyph name="help" size={10} color={c.primary} /></View>
         <View style={[styles.round, { backgroundColor: c.s2, marginLeft: 4 }]}><Glyph name="gear" size={10} color={c.primary} /></View>

@@ -1,5 +1,5 @@
 /**
- * OmniKit's loaders, in place of Android's grey spinner:
+ * DoItAll's loaders, in place of Android's grey spinner:
  *  - BrandLoader: the logo's four tiles light up one after another (full-screen waits).
  *  - Spinner: a small brand-coloured arc that turns (buttons, list rows). Takes the same props
  *    as ActivityIndicator, so it can stand in for it.

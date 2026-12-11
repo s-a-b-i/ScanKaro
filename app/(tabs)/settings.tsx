@@ -71,7 +71,7 @@ export default function SettingsScreen() {
     setPinFlow(null);
     if (flow === 'disable') await disableLock();
     await refreshSecurity();
-    if (flow === 'enable') Alert.alert('App lock is on', 'You will be asked for your PIN when opening OmniKit.');
+    if (flow === 'enable') Alert.alert('App lock is on', 'You will be asked for your PIN when opening DoItAll.');
     if (flow === 'change-create') Alert.alert('PIN changed');
   };
 
@@ -230,7 +230,7 @@ export default function SettingsScreen() {
               icon="lock"
               color="green"
               label="App lock"
-              subtitle="Ask for a PIN when opening OmniKit"
+              subtitle="Ask for a PIN when opening DoItAll"
               showChevron={false}
               toggle={{ value: lockOn, onChange: (v) => setPinFlow(v ? 'enable' : 'disable') }}
             />
@@ -281,7 +281,7 @@ export default function SettingsScreen() {
               icon="cloud-download"
               color="indigo"
               label="Restore from backup"
-              subtitle="Check an OmniKit .zip and pick what to restore"
+              subtitle="Check a DoItAll .zip and pick what to restore"
               onPress={() => void handleRestore()}
             />
           </SettingsGroup>
@@ -294,7 +294,7 @@ export default function SettingsScreen() {
               icon="folder"
               color="teal"
               label="Documents"
-              subtitle={appConfig.cloud.enabled ? 'Stored in your OmniKit cloud' : 'Saved on this device'}
+              subtitle={appConfig.cloud.enabled ? 'Stored in your DoItAll cloud' : 'Saved on this device'}
               value={storage ? formatBytes(storage.library) : '…'}
               showChevron={false}
             />
@@ -333,14 +333,14 @@ export default function SettingsScreen() {
               icon="auto-awesome"
               color="blue"
               label="Welcome tour"
-              subtitle="See what OmniKit can do"
+              subtitle="See what DoItAll can do"
               onPress={() => router.push({ pathname: '/onboarding', params: { preview: '1' } })}
             />
           </SettingsGroup>
         </View>
 
         <Text className="mt-6 text-center font-inter text-label-md text-on-surface-variant">
-          OmniKit v{appConfig.app.version}
+          DoItAll v{appConfig.app.version}
           {appConfig.cloud.enabled ? ' · Cloud storage' : ' · Saved on this device'}
         </Text>
       </ScrollView>

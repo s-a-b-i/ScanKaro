@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "OmniKit",
+    "name": "DoItAll",
     "slug": "ScanKaro",
     "scheme": "scankaro",
     "version": "1.0.0",
@@ -12,15 +12,15 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "OmniKit needs access to your photos to scan, edit, convert and save them.",
-          "cameraPermission": "OmniKit needs camera access to scan documents.",
+          "photosPermission": "DoItAll needs access to your photos to scan, edit, convert and save them.",
+          "cameraPermission": "DoItAll needs camera access to scan documents.",
           "microphonePermission": false
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "OmniKit needs camera access to scan documents.",
+          "cameraPermission": "DoItAll needs camera access to scan documents.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -28,20 +28,18 @@
       [
         "expo-media-library",
         {
-          "photosPermission": "OmniKit shows your photos, videos and music so you can edit, convert and play them.",
-          "savePhotosPermission": "OmniKit saves scans, edited photos and videos to your gallery when you ask it to.",
+          "photosPermission": "DoItAll shows your photos, videos and music so you can edit, convert and play them.",
+          "savePhotosPermission": "DoItAll saves scans, edited photos and videos to your gallery when you ask it to.",
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": [
-            "photo",
-            "video",
-            "audio"
+            "photo"
           ]
         }
       ],
       [
         "react-native-document-scanner-plugin",
         {
-          "cameraPermission": "OmniKit needs camera access to scan documents with live edge detection."
+          "cameraPermission": "DoItAll needs camera access to scan documents with live edge detection."
         }
       ],
       [
@@ -56,20 +54,6 @@
             "backgroundColor": "#0E0F12"
           }
         }
-      ],
-      [
-        "expo-video",
-        {
-          "supportsBackgroundPlayback": true,
-          "supportsPictureInPicture": false
-        }
-      ],
-      [
-        "expo-audio",
-        {
-          "microphonePermission": false,
-          "recordAudioAndroid": false
-        }
       ]
     ],
     "icon": "./assets/icon.png",
@@ -77,8 +61,8 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "OmniKit needs camera access to scan documents.",
-        "NSPhotoLibraryUsageDescription": "OmniKit needs access to your photos to scan, edit, convert and save them."
+        "NSCameraUsageDescription": "DoItAll needs camera access to scan documents.",
+        "NSPhotoLibraryUsageDescription": "DoItAll needs access to your photos to scan, edit, convert and save them."
       }
     },
     "android": {
@@ -95,17 +79,6 @@
       ],
       "package": "com.bytegens.ScanKaro",
       "intentFilters": [
-        {
-          "action": "SEND",
-          "category": [
-            "DEFAULT"
-          ],
-          "data": [
-            {
-              "mimeType": "text/plain"
-            }
-          ]
-        },
         {
           "action": "VIEW",
           "category": [

@@ -1,9 +1,9 @@
 /**
- * Search: one place to find a document, whether OmniKit made it or not.
+ * Search: one place to find a document, whether DoItAll made it or not.
  *  - "On this phone": recent photos from the phone (tap one to scan it) and a way into the
  *    phone's own file browser (PDF, Word, Excel, PowerPoint, text... open in the file viewer).
- *  - "Recent in OmniKit": saved documents and unsaved scans (drafts), newest first.
- * Typing searches OmniKit's documents (titles and scanned text), drafts, and the phone's
+ *  - "Recent in DoItAll": saved documents and unsaved scans (drafts), newest first.
+ * Typing searches DoItAll's documents (titles and scanned text), drafts, and the phone's
  * photos by file name.
  */
 import * as DocumentPicker from 'expo-document-picker';
@@ -63,7 +63,7 @@ function usePhonePhotos() {
       if (p.granted) {
         setAccess('granted');
         void load();
-      } else setAccess(p.canAskAgain ? 'ask' : 'blocked');
+      } else setAccess('ask'); // Not asked yet reads as "can't ask again" on Android: offer Allow first.
     });
   }, [load]);
 
@@ -195,7 +195,7 @@ export default function SearchScreen() {
         <View className="flex-1">
           <Text className="font-inter-semibold text-[14px] text-on-surface">See your recent photos here</Text>
           <Text className="mt-0.5 font-inter text-[12.5px] text-on-surface-variant">
-            {access === 'blocked' ? 'Allow Photos for OmniKit in your phone settings.' : 'Scan any photo on your phone in one tap.'}
+            {access === 'blocked' ? 'Allow Photos for DoItAll in your phone settings.' : 'Scan any photo on your phone in one tap.'}
           </Text>
         </View>
         {access === 'ask' ? (
@@ -287,7 +287,7 @@ export default function SearchScreen() {
 
             {docHits.length + draftHits.length > 0 ? (
               <>
-                {sectionTitle('In OmniKit', `${docHits.length + draftHits.length}`)}
+                {sectionTitle('In DoItAll', `${docHits.length + draftHits.length}`)}
                 {draftHits.map(renderRecent)}
                 {docHits.map((doc) => renderRecent({ kind: 'doc', key: `doc-${doc.id}`, at: 0, doc }))}
               </>
@@ -321,7 +321,7 @@ export default function SearchScreen() {
               </>
             ) : null}
 
-            {sectionTitle('Recent in OmniKit')}
+            {sectionTitle('Recent in DoItAll')}
             {recent.length === 0 ? (
               <Text className="font-inter text-[14px] text-on-surface-variant">Your scans and drafts will appear here.</Text>
             ) : (

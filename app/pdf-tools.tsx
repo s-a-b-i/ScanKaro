@@ -95,18 +95,14 @@ const today = () => new Date().toLocaleDateString(undefined, { month: 'short', d
 /** Lets the loading overlay paint before CPU work starts. */
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 60));
 
-type ToolSection = 'Scan' | 'Document' | 'PDF' | 'Image' | 'Video' | 'Audio' | 'Media' | 'Downloader' | 'Files' | 'Utilities';
-const TOOL_SECTIONS: ToolSection[] = ['Scan', 'PDF', 'Document', 'Image', 'Video', 'Audio', 'Downloader', 'Media', 'Files', 'Utilities'];
+type ToolSection = 'Scan' | 'Document' | 'PDF' | 'Image' | 'Files' | 'Utilities';
+const TOOL_SECTIONS: ToolSection[] = ['Scan', 'PDF', 'Document', 'Image', 'Files', 'Utilities'];
 /** Section headings. */
 const SECTION_TITLE: Record<ToolSection, string> = {
   Scan: 'Scan & Camera',
   Document: 'Documents',
   PDF: 'PDF Tools',
   Image: 'Photo Tools',
-  Video: 'Video Tools',
-  Audio: 'Audio Tools',
-  Media: 'Media Player',
-  Downloader: 'Downloads',
   Files: 'My Files',
   Utilities: 'Utilities',
 };
@@ -116,10 +112,6 @@ const SECTION_CHIP: Record<ToolSection, string> = {
   Document: 'Documents',
   PDF: 'PDF',
   Image: 'Photo',
-  Video: 'Video',
-  Audio: 'Audio',
-  Media: 'Player',
-  Downloader: 'Download',
   Files: 'Files',
   Utilities: 'Utilities',
 };
@@ -128,10 +120,6 @@ const SECTION_LOOK: Record<ToolSection, { icon: IconName; color: string }> = {
   Document: { icon: 'description', color: '#0891b2' },
   PDF: { icon: 'picture-as-pdf', color: '#e11d48' },
   Image: { icon: 'photo', color: '#7c3aed' },
-  Video: { icon: 'movie', color: '#ea580c' },
-  Audio: { icon: 'graphic-eq', color: '#16a34a' },
-  Media: { icon: 'play-circle-outline', color: '#db2777' },
-  Downloader: { icon: 'download', color: '#0284c7' },
   Files: { icon: 'folder-open', color: '#d97706' },
   Utilities: { icon: 'widgets', color: '#475569' },
 };
@@ -142,12 +130,12 @@ const SECTION_LOOK: Record<ToolSection, { icon: IconName; color: string }> = {
 const SECTION_GROUPS: Partial<Record<ToolSection, { title: string; keys: string[] }[]>> = {
   Scan: [
     { title: 'Scan pages', keys: ['scan', 'book', 'receipt', 'board', 'slides', 'time'] },
-    { title: 'IDs and photos', keys: ['id', 'passport', 'idphoto', 'card'] },
+    { title: 'IDs and cards', keys: ['id', 'card'] },
     { title: 'Codes and text', keys: ['qr', 'translate'] },
   ],
   PDF: [
     { title: 'Convert to and from PDF', keys: ['img2pdf', 'wordToPdf', 'excelToPdf', 'pptToPdf', 'pdf2img', 'long', 'word', 'excel', 'ppt'] },
-    { title: 'Edit and organize', keys: ['merge', 'split', 'extract', 'reorder', 'rotate', 'compress', 'numbers', 'resize', 'watermark', 'sign'] },
+    { title: 'Edit and organize', keys: ['editPdf', 'merge', 'split', 'extract', 'reorder', 'rotate', 'compress', 'numbers', 'resize', 'watermark', 'sign'] },
     { title: 'Protect', keys: ['lock', 'unlock'] },
     { title: 'Open and details', keys: ['openPdf', 'importPdf', 'pdfOcr', 'info', 'pdfMeta'] },
   ],
@@ -156,13 +144,9 @@ const SECTION_GROUPS: Partial<Record<ToolSection, { title: string; keys: string[
     { title: 'Edit photos', keys: ['imgCrop', 'imgRotate', 'imgResize', 'imgCompress', 'imgOptimize', 'imgEnhance', 'restore', 'bgRemove', 'imgWatermark', 'addText', 'colorPicker'] },
     { title: 'Change format', keys: ['toJpg', 'toPng', 'toWebp', 'jpgToPng', 'pngToJpg'] },
   ],
-  Video: [
-    { title: 'Edit videos', keys: ['vidTrim', 'vidCut', 'vidMerge', 'vidRotate', 'vidSpeed', 'vidResolution', 'vidCompress'] },
-    { title: 'Convert', keys: ['vidToAudio', 'vidExtractAudio', 'vidGif', 'vidThumb', 'vidMeta'] },
-  ],
 };
 /** Shown in Popular until the user's own use says otherwise. */
-const DEFAULT_POPULAR = ['scan', 'downloader', 'songs', 'img2pdf', 'compress', 'imgCompress', 'merge', 'vidCompress'];
+const DEFAULT_POPULAR = ['scan', 'img2pdf', 'compress', 'merge', 'imgCompress', 'ocr', 'wordToPdf', 'sign'];
 
 type Tool = {
   key: string;
@@ -250,8 +234,8 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
   const [toolQuery, setToolQuery] = useState('');
   const [toolSection, setToolSection] = useState<'All' | ToolSection>('All');
   const usage = useToolUsage();
-  // Opened on one category (e.g. Home's "Video tools").
-  const { section: sectionParam } = useLocalSearchParams<{ section?: string }>();
+  // Opened on one category (e.g. Home's "PDF tools"), or to start one tool (`run`, from Home).
+  const { section: sectionParam, run: runParam } = useLocalSearchParams<{ section?: string; run?: string }>();
   useEffect(() => {
     if (sectionParam && (TOOL_SECTIONS as string[]).includes(sectionParam)) {
       setToolSection(sectionParam as ToolSection);
@@ -723,26 +707,20 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
     }
   };
 
-  const handleOpenMedia = async () => {
-    const r = await DocumentPicker.getDocumentAsync({ type: ['video/*', 'audio/*'], copyToCacheDirectory: false });
+  /** Any PDF from the phone, into the PDF editor. */
+  const openPdfEditor = async () => {
+    const r = await DocumentPicker.getDocumentAsync({ type: 'application/pdf', copyToCacheDirectory: true });
     const a = r.canceled ? undefined : r.assets[0];
-    if (!a) return;
-    const kind = kindOf(a.mimeType ?? a.name) === 'audio' ? 'audio' : 'video';
-    router.push({ pathname: '/media-player', params: { uri: a.uri, kind, title: a.name } });
+    if (a) router.push({ pathname: '/pdf-editor', params: { uri: a.uri, name: a.name } });
   };
 
-  const vid = (tool: string) => () => router.push({ pathname: '/video-tools', params: { tool } });
-  const aud = (tool: string) => () => router.push({ pathname: '/audio-tools', params: { tool } });
   const img = (tool: string) => () => router.push({ pathname: '/image-tools', params: { tool } });
   const files = (tab: string) => () => router.push({ pathname: '/files', params: { tab } });
-  const media = (tab: string) => () => router.push({ pathname: '/media', params: { tab } });
 
   const tools: Tool[] = [
     // Scan
     { key: 'scan', label: 'Scan to PDF', desc: 'Scan pages with the camera into a PDF', icon: 'document-scanner', color: 'blue', section: 'Scan', keywords: 'camera pdf', onPress: () => startScan() },
     { key: 'id', label: 'ID cards', desc: 'Scan both sides of an ID card onto one page', icon: 'badge', color: 'green', section: 'Scan', also: ['Image'], keywords: 'cnic passport license id card scanner', onPress: () => scanMode('id') },
-    { key: 'passport', label: 'Passport photo', desc: 'Take a passport-size photo with the right framing', icon: 'face', color: 'blue', section: 'Scan', also: ['Image'], keywords: 'passport visa id photo camera picture size maker', onPress: () => router.push({ pathname: '/scan', params: { mode: 'idphoto', size: 'passport' } }) },
-    { key: 'idphoto', label: 'ID photo', desc: 'Make ID photos and a print sheet', icon: 'portrait', color: 'pink', section: 'Scan', also: ['Image'], keywords: 'passport visa picture print sheet', onPress: () => router.push('/id-photo') },
     { key: 'translate', label: 'Translate photo', desc: 'Read and translate text in a photo', icon: 'translate', color: 'blue', section: 'Scan', keywords: 'urdu language', onPress: () => router.push('/translate') },
     { key: 'book', label: 'Book', desc: 'Scan a book spread into two pages', icon: 'menu-book', color: 'yellow', section: 'Scan', keywords: 'pages spread', onPress: () => scanMode('book') },
     { key: 'board', label: 'Whiteboard', desc: 'Scan a whiteboard, glare and colour fixed', icon: 'developer-board', color: 'pink', section: 'Scan', keywords: 'board class', onPress: () => scanMode('whiteboard') },
@@ -779,6 +757,7 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
     { key: 'resize', label: 'Page size', desc: 'Change pages to A4, Letter and more', icon: 'aspect-ratio', color: 'green', section: 'PDF', keywords: 'a4 letter', onPress: () => handleEditPick('resize') },
     { key: 'numbers', label: 'Page numbers', desc: 'Number the pages of a PDF', icon: 'format-list-numbered', color: 'yellow', section: 'PDF', keywords: 'pdf numbering', onPress: () => handleNumbers() },
     { key: 'watermark', label: 'Watermark PDF', desc: 'Stamp text across every page', icon: 'branding-watermark', color: 'blue', section: 'PDF', keywords: 'pdf stamp', onPress: () => handleEditPick('watermark') },
+    { key: 'editPdf', label: 'Edit PDF', desc: 'Add text, draw, highlight, sign, cover text and manage pages', icon: 'edit-document', color: 'blue', section: 'PDF', keywords: 'edit pdf editor acrobat annotate text add write whiteout white out cover highlight draw pages', onPress: () => void openPdfEditor() },
     { key: 'sign', label: 'Sign', desc: 'Add your signature to a document', icon: 'gesture', color: 'green', section: 'PDF', also: ['Document'], keywords: 'signature pdf sign', onPress: () => pickDoc('sign') },
     { key: 'lock', label: 'Lock PDF', desc: 'Protect a PDF with a password', icon: 'lock', color: 'pink', section: 'PDF', keywords: 'password protect protection', onPress: () => handleEditPick('protect') },
     { key: 'unlock', label: 'Unlock PDF', desc: 'Remove the password from your own PDF', icon: 'lock-open', color: 'yellow', section: 'PDF', keywords: 'password remove decrypt unlocking', onPress: () => router.push('/pdf-unlock') },
@@ -802,44 +781,12 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
     { key: 'imgWatermark', label: 'Watermark image', desc: 'Add a text watermark to photos', icon: 'branding-watermark', color: 'yellow', section: 'Image', keywords: 'image watermark stamp', onPress: img('watermark') },
     { key: 'addText', label: 'Add text', desc: 'Write text on an image', icon: 'text-fields', color: 'blue', section: 'Image', keywords: 'caption type text to image', onPress: img('addText') },
     { key: 'colorPicker', label: 'Color picker', desc: 'Get the colour of any point in a photo', icon: 'colorize', color: 'green', section: 'Image', keywords: 'hex rgb eyedropper image color', onPress: img('colorPicker') },
-    // Video
-    { key: 'vidToAudio', label: 'Video to audio', desc: 'Save a video’s sound as an M4A file', icon: 'audiotrack', color: 'blue', section: 'Video', keywords: 'mp3 m4a music sound convert', onPress: vid('toAudio') },
-    { key: 'vidCompress', label: 'Compress video', desc: 'Make videos smaller to share', icon: 'compress', color: 'green', section: 'Video', keywords: 'video compressor smaller size', onPress: vid('compress') },
-    { key: 'vidTrim', label: 'Trim video', desc: 'Keep just the part you want', icon: 'content-cut', color: 'yellow', section: 'Video', keywords: 'video trimmer shorten clip', onPress: vid('trim') },
-    { key: 'vidCut', label: 'Cut video', desc: 'Remove a part from the middle', icon: 'video-settings', color: 'pink', section: 'Video', keywords: 'video cutter remove section', onPress: vid('cut') },
-    { key: 'vidGif', label: 'Video to GIF', desc: 'Turn a short clip into a GIF', icon: 'gif', color: 'blue', section: 'Video', keywords: 'animated gif', onPress: vid('gif') },
-    { key: 'vidRotate', label: 'Rotate video', desc: 'Turn a sideways video upright', icon: 'rotate-right', color: 'green', section: 'Video', keywords: 'video rotator', onPress: vid('rotate') },
-    { key: 'vidMerge', label: 'Merge videos', desc: 'Join several videos into one', icon: 'video-library', color: 'yellow', section: 'Video', keywords: 'video merger join combine', onPress: vid('merge') },
-    { key: 'vidSpeed', label: 'Video speed', desc: 'Speed up or slow down a video', icon: 'speed', color: 'pink', section: 'Video', keywords: 'slow motion fast speed changer', onPress: vid('speed') },
-    { key: 'vidResolution', label: 'Change resolution', desc: 'Convert to 1080p, 720p, 480p…', icon: 'high-quality', color: 'blue', section: 'Video', keywords: 'video resolution converter 720p 1080p', onPress: vid('resolution') },
-    { key: 'vidExtractAudio', label: 'Extract audio', desc: 'Take the audio track out of a video', icon: 'graphic-eq', color: 'green', section: 'Video', also: ['Audio'], keywords: 'sound track', onPress: vid('extractAudio') },
-    { key: 'vidThumb', label: 'Video thumbnail', desc: 'Save any frame as an image', icon: 'photo', color: 'yellow', section: 'Video', keywords: 'frame still snapshot thumbnail generator', onPress: vid('thumbnail') },
-    { key: 'vidMeta', label: 'Video details', desc: 'Resolution, codec, frame rate and more', icon: 'info', color: 'pink', section: 'Video', keywords: 'metadata viewer info', onPress: vid('metadata') },
-    // Audio
-    { key: 'audTrim', label: 'Trim audio', desc: 'Cut a song or recording to length', icon: 'content-cut', color: 'blue', section: 'Audio', keywords: 'audio trimmer cutter ringtone', onPress: aud('trim') },
-    { key: 'audSpeed', label: 'Audio speed', desc: 'Play audio faster or slower', icon: 'speed', color: 'green', section: 'Audio', keywords: 'tempo', onPress: aud('speed') },
-    { key: 'audMerge', label: 'Join audio', desc: 'Join several audio files into one', icon: 'queue-music', color: 'yellow', section: 'Audio', keywords: 'merge combine audio merger', onPress: aud('merge') },
-    { key: 'audExtract', label: 'Audio from video', desc: 'Get the sound of a video as M4A', icon: 'audiotrack', color: 'pink', section: 'Audio', keywords: 'mp3 m4a convert extract', onPress: aud('extract') },
-    { key: 'audMeta', label: 'Audio details', desc: 'Duration, bitrate, format and tags', icon: 'info', color: 'blue', section: 'Audio', keywords: 'metadata info', onPress: aud('metadata') },
-    // Media player
-    { key: 'mediaVideos', label: 'Videos', desc: 'Play the videos on your phone', icon: 'movie', color: 'blue', section: 'Media', keywords: 'video player watch', onPress: media('videos') },
-    { key: 'mediaAudio', label: 'Music', desc: 'Play music and audio, with playlists', icon: 'library-music', color: 'green', section: 'Media', keywords: 'audio player songs mp3', onPress: media('audio') },
-    { key: 'mediaPlaylists', label: 'Playlists', desc: 'Your playlists', icon: 'playlist-play', color: 'yellow', section: 'Media', keywords: 'queue', onPress: media('playlists') },
-    { key: 'mediaRecent', label: 'Recently played', desc: 'Pick up where you left off', icon: 'history', color: 'pink', section: 'Media', keywords: 'resume continue', onPress: media('recent') },
-    { key: 'mediaFavs', label: 'Favorite media', desc: 'Videos and songs you starred', icon: 'star', color: 'yellow', section: 'Media', keywords: 'liked', onPress: media('favorites') },
-    { key: 'mediaOpen', label: 'Open media file', desc: 'Play any video or audio file', icon: 'play-circle', color: 'blue', section: 'Media', keywords: 'player play file', onPress: () => handleOpenMedia() },
-    // Downloader
-    { key: 'songs', label: 'Songs', desc: 'Find a song by name or link and save it as MP3', icon: 'library-music', color: 'green', section: 'Downloader', also: ['Audio'], keywords: 'music song mp3 audio download spotify youtube soundcloud naat qawwali', onPress: () => router.push('/songs') },
-    { key: 'downloader', label: 'Video download', desc: 'Save videos from YouTube, Instagram, TikTok and more', icon: 'download', color: 'blue', section: 'Downloader', keywords: 'download link url video image save social media youtube instagram tiktok facebook twitter x reels shorts mp3', onPress: () => router.push('/downloader') },
-    { key: 'downloads', label: 'Downloads', desc: 'Everything you downloaded', icon: 'download-done', color: 'green', section: 'Downloader', also: ['Files'], keywords: 'downloaded history', onPress: files('downloads') },
     // Files
     { key: 'files', label: 'All files', desc: 'Browse, rename, move and share files', icon: 'folder', color: 'yellow', section: 'Files', keywords: 'file manager browse recent', onPress: files('recent') },
     { key: 'filesDocs', label: 'Documents', desc: 'PDFs and office files', icon: 'description', color: 'blue', section: 'Files', keywords: 'pdf docx', onPress: files('document') },
     { key: 'filesImages', label: 'Images', desc: 'Images you made or kept', icon: 'image', color: 'green', section: 'Files', keywords: 'photos pictures', onPress: files('image') },
-    { key: 'filesVideos', label: 'Videos', desc: 'Videos you made or kept', icon: 'movie', color: 'pink', section: 'Files', keywords: 'clips', onPress: files('video') },
-    { key: 'filesAudio', label: 'Audio', desc: 'Audio you made or kept', icon: 'music-note', color: 'yellow', section: 'Files', keywords: 'music sound', onPress: files('audio') },
     { key: 'filesFavs', label: 'Favorite files', desc: 'Files you starred', icon: 'star', color: 'blue', section: 'Files', keywords: 'starred', onPress: files('favorites') },
-    { key: 'filesPhone', label: 'On this phone', desc: 'Photos, videos and music on the phone', icon: 'smartphone', color: 'green', section: 'Files', keywords: 'gallery device', onPress: files('phone') },
+    { key: 'filesPhone', label: 'On this phone', desc: 'Photos on your phone', icon: 'smartphone', color: 'green', section: 'Files', keywords: 'gallery device', onPress: files('phone') },
     // Utilities
     { key: 'cardMaker', label: 'Card maker', desc: 'Design a business card', icon: 'badge', color: 'yellow', section: 'Utilities', keywords: 'business card visiting design create make', onPress: () => router.push('/card-maker') },
     { key: 'locker', label: 'Locker', desc: 'Keep private files behind a lock', icon: 'lock', color: 'blue', section: 'Utilities', keywords: 'private hide vault secret photos files', onPress: () => router.push('/locker') },
@@ -863,6 +810,15 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
       }
     },
   }));
+
+  // Start the tool Home asked for, once.
+  useEffect(() => {
+    if (!runParam) return;
+    const t = guarded.find((x) => x.key === runParam);
+    router.setParams({ run: undefined });
+    if (t) void t.onPress();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runParam]);
 
   const q = toolQuery.trim().toLowerCase();
   const inSection = (t: Tool, sec: ToolSection) => t.section === sec || !!t.also?.includes(sec);
@@ -1519,7 +1475,7 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
             </ScrollView>
             <Text className="mb-3 text-center font-inter text-[12px] text-on-surface-variant">
               Save keeps a copy in a folder you choose, like Downloads. Results you don't save or share are
-              cleared the next time OmniKit opens.
+              cleared the next time DoItAll opens.
             </Text>
             <View className="flex-row gap-3">
               {results && results.length > 1 ? (

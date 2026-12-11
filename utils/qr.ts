@@ -227,7 +227,7 @@ export function qrHistoryCsv(items: QrHistoryItem[]): string {
 }
 
 export async function shareQrHistoryCsv(items: QrHistoryItem[]) {
-  const file = new File(Paths.cache, `OmniKit-QR-history-${new Date().toISOString().slice(0, 10)}.csv`);
+  const file = new File(Paths.cache, `DoItAll-QR-history-${new Date().toISOString().slice(0, 10)}.csv`);
   if (file.exists) file.delete();
   file.create();
   file.write(new TextEncoder().encode(qrHistoryCsv(items)));

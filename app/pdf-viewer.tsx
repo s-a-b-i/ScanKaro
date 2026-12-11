@@ -22,7 +22,7 @@ export default function PdfViewerScreen() {
   const { width: screenWidth } = useWindowDimensions();
   const { colors } = useTheme();
   const { refreshDocuments } = useApp();
-  const { uri, name } = useLocalSearchParams<{ uri: string; name?: string }>();
+  const { uri, name, keptId } = useLocalSearchParams<{ uri: string; name?: string; keptId?: string }>();
   const title = baseName(name ?? 'Document');
 
   const [pageCount, setPageCount] = useState<number | null>(null);
@@ -90,6 +90,17 @@ export default function PdfViewerScreen() {
         subtitle={pageCount === null ? 'Opening…' : `${pageCount} page${pageCount === 1 ? '' : 's'}`}
         onBack={() => goBackOr(router, '/(tabs)')}
         right={
+          <View className="flex-row items-center">
+          <Pressable
+            onPress={() => router.push({ pathname: '/pdf-editor', params: { uri, name: name ?? title, keptId: keptId ?? '' } })}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel="Edit PDF"
+            className="mr-1 h-9 flex-row items-center rounded-full bg-primary px-3.5 active:opacity-85"
+          >
+            <Icon name="edit" size={17} dim={false} className="text-on-primary" />
+            <Text className="ml-1 font-inter-semibold text-[13.5px] text-on-primary">Edit</Text>
+          </Pressable>
           <Pressable
             onPress={() => void share()}
             hitSlop={6}
@@ -98,6 +109,7 @@ export default function PdfViewerScreen() {
           >
             <Icon name="ios-share" size={22} className="text-on-surface" />
           </Pressable>
+          </View>
         }
       />
 

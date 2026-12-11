@@ -3,7 +3,7 @@
  * toJpg, toPng, toWebp, pngToJpg, jpgToPng, compress, optimize, resize, crop, rotate,
  * enhance, bgRemove, watermark, addText, colorPicker.
  */
-import { useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 
 import { AddTextTool } from '../components/tools/image/AddTextTool';
 import { BatchKey, BatchTool } from '../components/tools/image/BatchTool';
@@ -43,13 +43,8 @@ export default function ImageToolsScreen() {
   const key = tool as ImageToolKey | undefined;
   const meta = key ? IMAGE_TOOLS[key] : undefined;
 
-  if (!key || !meta) {
-    return (
-      <ToolShell title="Image tools">
-        <ToolIntro icon="image" title="Tool not found" text="This image tool does not exist. Go back and choose another." />
-      </ToolShell>
-    );
-  }
+  // No tool chosen (or an old link): show the photo tools to pick from.
+  if (!key || !meta) return <Redirect href={{ pathname: '/(tabs)/tools', params: { section: 'Image' } }} />;
 
   if ((BATCH as string[]).includes(key)) return <BatchTool key={key} tool={key as BatchKey} {...meta} />;
   switch (key) {

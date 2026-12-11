@@ -19,6 +19,8 @@ config.resolver.blockList = [
   /[\\/]android[\\/](app[\\/])?(build|\.cxx)[\\/].*/,
   /[\\/]android[\\/]\.gradle[\\/].*/,
   /[\\/]ios[\\/](build|Pods)[\\/].*/,
+  // The marketing website (website/) is a separate Vite app with its own node_modules.
+  /[\\/]website[\\/].*/,
 ];
 
 // Web only: native-only packages that load their native module at import time (and so

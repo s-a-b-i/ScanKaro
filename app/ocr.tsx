@@ -54,7 +54,7 @@ export default function OcrScreen() {
           setStatus(null);
           Alert.alert(
             `${lang.label} needs the server`,
-            `On-device recognition supports English, other Latin-script languages and Hindi. ${lang.label} uses the OmniKit server, which is not connected.`,
+            `On-device recognition supports English, other Latin-script languages and Hindi. ${lang.label} uses the DoItAll server, which is not connected.`,
           );
           return;
         }
@@ -266,7 +266,7 @@ export default function OcrScreen() {
                       {lang.label}
                     </Text>
                     <Text className="font-inter text-[12px] text-on-surface-variant">
-                      {lang.engine === 'device' ? 'Works offline' : unavailable ? 'Needs the OmniKit server' : 'Uses the server'}
+                      {lang.engine === 'device' ? 'Works offline' : unavailable ? 'Needs the DoItAll server' : 'Uses the server'}
                     </Text>
                   </View>
                   {language.code === lang.code ? <Icon name="check" size={22} className="text-primary" /> : null}

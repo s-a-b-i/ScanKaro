@@ -270,17 +270,17 @@ export function folderOfKept(f: KeptFile): string {
   return parent === base ? '' : decodeURIComponent(parent.slice(base.length + 1));
 }
 
-/** Saves images and videos into the phone's gallery (album "OmniKit"). */
+/** Saves images and videos into the phone's gallery (album "DoItAll"). */
 export async function saveToGallery(uris: string[]): Promise<void> {
   const perm = await MediaLibrary.requestPermissionsAsync(true);
-  if (!perm.granted) throw new Error('Allow OmniKit to save to your gallery, then try again.');
+  if (!perm.granted) throw new Error('Allow DoItAll to save to your gallery, then try again.');
   const assets: MediaLibrary.Asset[] = [];
   for (const uri of uris) assets.push(await MediaLibrary.createAssetAsync(uri));
   try {
-    const album = await MediaLibrary.getAlbumAsync('OmniKit');
+    const album = await MediaLibrary.getAlbumAsync('DoItAll');
     if (album) await MediaLibrary.addAssetsToAlbumAsync(assets, album, false);
     else if (assets.length) {
-      const created = await MediaLibrary.createAlbumAsync('OmniKit', assets[0], false);
+      const created = await MediaLibrary.createAlbumAsync('DoItAll', assets[0], false);
       if (assets.length > 1) await MediaLibrary.addAssetsToAlbumAsync(assets.slice(1), created, false);
     }
   } catch {

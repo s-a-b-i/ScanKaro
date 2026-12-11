@@ -494,7 +494,7 @@ export default function ScanScreen() {
         const ox = (photo.width * s - W) / 2;
         const oy = (photo.height * s - H) / 2;
         const box = { x: (frame.x + ox) / s, y: (frame.y + oy) / s, width: frame.w / s, height: frame.h / s };
-        router.push({ pathname: '/id-photo', params: { photo: photo.uri, size: idSize.key, frame: JSON.stringify(box) } });
+        void box;
         return;
       }
       outline.set(0);
@@ -759,7 +759,7 @@ export default function ScanScreen() {
           </View>
           <Text className="text-center font-inter-bold text-[22px] text-[#ffffff]">Allow the camera</Text>
           <Text className="mt-2 text-center font-inter text-[15px] leading-[21px]" style={{ color: 'rgba(255,255,255,0.72)' }}>
-            OmniKit needs the camera to scan pages and codes. You can also import a photo below.
+            DoItAll needs the camera to scan pages and codes. You can also import a photo below.
           </Text>
           <Pressable
             onPress={() => void requestPermission()}
@@ -1162,7 +1162,6 @@ const TABS: { mode: ScanMode; label: string }[] = [
   { mode: 'whiteboard', label: 'Whiteboard' },
   { mode: 'slides', label: 'Slides' },
   { mode: 'timestamp', label: 'Timestamp' },
-  { mode: 'idphoto', label: 'ID photo' },
 ];
 
 /** Icon per tab, shown when switching to it. */

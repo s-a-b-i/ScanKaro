@@ -1,5 +1,5 @@
 /**
- * The OmniKit logo, drawn to match the app icon: a 2x2 "kit" of white tiles (three rounded
+ * The DoItAll logo, drawn to match the app icon: a 2x2 "kit" of white tiles (three rounded
  * squares and one circle) on a blue tile. `bare` draws only the tiles, in `color`.
  */
 import Svg, { Circle, Rect } from 'react-native-svg';
@@ -14,7 +14,7 @@ export function OmniLogo({ size = 40, bare = false, color = '#ffffff' }: { size?
   const cell = (box - gap) / 2;
   const r = cell * 0.28;
   return (
-    <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="OmniKit">
+    <Svg width={size} height={size} viewBox="0 0 100 100" accessibilityLabel="DoItAll">
       {!bare ? <Rect x={0} y={0} width={100} height={100} rx={23} fill={OMNI_BLUE} /> : null}
       <Rect x={o} y={o} width={cell} height={cell} rx={r} fill={color} />
       <Circle cx={o + cell + gap + cell / 2} cy={o + cell / 2} r={cell / 2} fill={color} />
