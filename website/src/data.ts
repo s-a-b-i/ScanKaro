@@ -71,19 +71,19 @@ export const TOOLS: Tool[] = [
   { key: 'excelToPdf', label: 'Excel to PDF', desc: 'Convert a .xlsx spreadsheet to PDF', icon: 'table_chart', section: 'Document' },
   { key: 'pptToPdf', label: 'PPT to PDF', desc: 'Convert a .pptx presentation to PDF', icon: 'slideshow', section: 'Document' },
   { key: 'importImages', label: 'Import images', desc: 'Make a document from photos in your gallery', icon: 'photo_library', section: 'Document' },
-  { key: 'smartErase', label: 'Smart erase', desc: 'Remove marks and objects from a page', icon: 'auto_fix_normal', section: 'Document' },
+  { key: 'smartErase', label: 'Smart erase', desc: 'Remove marks and objects from a page', icon: 'ink_eraser', section: 'Document' },
   { key: 'erasePenMarks', label: 'Erase pen marks', desc: 'Remove handwriting from a printed page', icon: 'format_color_reset', section: 'Document' },
   { key: 'print', label: 'Print', desc: 'Print a document', icon: 'print', section: 'Document' },
 
   // Photos
-  { key: 'enhance', label: 'Enhance', desc: 'Brighter, clearer, sharper photos', icon: 'auto_fix_high', section: 'Image' },
-  { key: 'restorePhoto', label: 'Restore photo', desc: 'Fix old, faded and yellowed photos', icon: 'auto_awesome', section: 'Image' },
+  { key: 'enhance', label: 'Enhance', desc: 'Brighter, clearer, sharper photos', icon: 'tune', section: 'Image' },
+  { key: 'restorePhoto', label: 'Restore photo', desc: 'Fix old, faded and yellowed photos', icon: 'tune', section: 'Image' },
   { key: 'removeBackground', label: 'Remove background', desc: 'Cut out the subject of a photo', icon: 'content_cut', section: 'Image' },
   { key: 'crop', label: 'Crop', desc: 'Cut an image to a shape or ratio', icon: 'crop', section: 'Image' },
   { key: 'rotateAndFlip', label: 'Rotate & flip', desc: 'Turn or mirror images', icon: 'rotate_90_degrees_ccw', section: 'Image' },
   { key: 'resize', label: 'Resize', desc: 'Change image width and height', icon: 'photo_size_select_large', section: 'Image' },
   { key: 'compressImage', label: 'Compress image', desc: 'Make photos smaller in size', icon: 'compress', section: 'Image' },
-  { key: 'optimize', label: 'Optimize', desc: 'Best size for the quality, automatically', icon: 'auto_awesome', section: 'Image' },
+  { key: 'optimize', label: 'Optimize', desc: 'Best size for the quality, automatically', icon: 'tune', section: 'Image' },
   { key: 'watermarkImage', label: 'Watermark image', desc: 'Add a text watermark to photos', icon: 'branding_watermark', section: 'Image' },
   { key: 'addText', label: 'Add text', desc: 'Write text on an image', icon: 'text_fields', section: 'Image' },
   { key: 'colorPicker', label: 'Color picker', desc: 'Get the colour of any point in a photo', icon: 'colorize', section: 'Image' },
@@ -141,11 +141,11 @@ export const SCAN_MODES = [
 ];
 
 export const FAQ: { q: string; a: string }[] = [
-  { q: 'Is it free?', a: 'Yes. Every tool on this site is free to use, with no account and no sign-up.' },
-  { q: 'Are my files uploaded?', a: 'No. Files are opened and processed by your browser, on your device. Two things go online: the first time you use text recognition or the video tools, the browser downloads their engine; and if your browser has no built-in translator, the text you translate is sent to a translation service. The tool tells you when that happens.' },
+  { q: 'Is it free?', a: 'Every tool on this site is free to use, with no account and no sign-up.' },
+  { q: 'Are my files uploaded?', a: 'Files are opened and processed by your browser, on your device. Two things go online: the first time you use text recognition or the video tools, the browser downloads their engine; and if your browser has no built-in translator, the text you translate is sent to a translation service. The tool tells you when that happens.' },
   { q: 'Where do finished files go?', a: 'Each result can be downloaded straight away, and a copy is kept in My files, which lives only in this browser on this device. Clearing your browser data removes it.' },
-  { q: 'Does it work on a phone?', a: 'Yes, in any modern mobile browser, on phones and tablets as well as computers. For live camera scanning and offline use, get the DoItAll app for Android.' },
-  { q: 'Can I download videos from YouTube, Instagram or TikTok?', a: 'Yes. Paste the link into the Video downloader and pick the quality, or Audio only for MP3. It works for public posts on YouTube, Instagram, TikTok, Facebook, X, Vimeo and many more. Private posts, live streams and protected (DRM) videos can\'t be saved. The link is sent to the DoItAll download service, which fetches the video for you.' },
+  { q: 'Does it work on a phone?', a: 'It works in any modern mobile browser, on phones and tablets as well as computers. For live camera scanning and offline use, get the DoItAll app for Android.' },
+  { q: 'Can I download videos from YouTube, Instagram or TikTok?', a: 'Paste the link into the Video downloader and pick the quality, or Audio only for MP3. It works for public posts on YouTube, Instagram, TikTok, Facebook, X, Vimeo and many more. Private posts, live streams and protected (DRM) videos can\'t be saved. The link is sent to the DoItAll download service, which fetches the video for you.' },
   { q: 'Are big files a problem?', a: 'PDFs and photos of any normal size are fine. Long or HD videos are slow, because video is processed on your device without a server, and very large files can run out of browser memory.' },
 ];
 

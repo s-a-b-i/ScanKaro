@@ -59,7 +59,7 @@ export default function Optimize({ tool }: ToolProps) {
     <BatchTool
       tool={tool}
       runLabel="Optimize"
-      runIcon="auto_awesome"
+      runIcon="tune"
       summary={(out) => <SizeSummary out={out} />}
       process={async (canvas, f) => {
         const [w, h] = fitInside(canvas.width, canvas.height, MAX_SIDE, MAX_SIDE);
@@ -84,7 +84,7 @@ export default function Optimize({ tool }: ToolProps) {
         return { name: withExt(f.name, EXT[best.type] ?? 'jpg'), blob: best };
       }}
     >
-      <Note icon="auto_awesome">
+      <Note icon="tune">
         One tap: photos are capped at 2048 px, then saved as WebP or JPG, whichever is smallest with no visible loss. A file that
         is already small is kept as it is.
       </Note>

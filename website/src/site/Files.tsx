@@ -478,7 +478,7 @@ function Preview({ file, onClose, onMenu }: { file: StoredFile; onClose: () => v
               </Button>
             ) : null}
             {file.kind === 'image' ? (
-              <Button kind="soft" icon="auto_fix_high" onClick={() => openTool('enhance', [file.id])}>
+              <Button kind="soft" icon="tune" onClick={() => openTool('enhance', [file.id])}>
                 Edit photo
               </Button>
             ) : null}

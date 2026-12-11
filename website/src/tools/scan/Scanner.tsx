@@ -445,7 +445,7 @@ export default function Scanner({ tool, mode }: { tool: Tool; mode: ScanMode }) 
                 {cfg.prompts?.[n - 1] ?? `Page ${n}`} · adjust the corners
               </strong>
               <div className="sk-row wrap">
-                <Button small kind="ghost" icon="auto_fix_high" onClick={() => setDraft(detectQuad(page.src))}>
+                <Button small kind="ghost" icon="tune" onClick={() => setDraft(detectQuad(page.src))}>
                   Auto
                 </Button>
                 <Button small kind="ghost" icon="fullscreen" onClick={() => setDraft(fullQuad(page.src.width, page.src.height))}>

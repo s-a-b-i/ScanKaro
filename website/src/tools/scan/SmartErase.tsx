@@ -336,7 +336,7 @@ export default function SmartErase({ tool }: ToolProps) {
         <p className="muted sk-small">Paint over what you want gone, then tap Erase. Repeat for a cleaner result.</p>
         <Range label="Brush size" value={brush} min={8} max={100} suffix=" px" onChange={setBrush} />
         <div className="sk-row wrap">
-          <Button icon="auto_fix_normal" onClick={erase} disabled={!strokes.length || task.busy || compare}>
+          <Button icon="ink_eraser" onClick={erase} disabled={!strokes.length || task.busy || compare}>
             Erase
           </Button>
           <Button kind="ghost" icon="undo" onClick={undo} disabled={(!strokes.length && !history.length) || task.busy}>

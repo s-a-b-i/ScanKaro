@@ -66,7 +66,7 @@ function Editor({ file, onDone }: { file: PickedFile; onDone: (f: PickedFile) =>
         <CanvasView canvas={after} version={ver} />
       </Compare>
       <div className="ik-row">
-        <Button icon="auto_fix_high" kind="soft" onClick={auto}>
+        <Button icon="tune" kind="soft" onClick={auto}>
           Auto
         </Button>
         <Button icon="undo" kind="ghost" disabled={!changed} onClick={() => setP(NO_ENHANCE)}>

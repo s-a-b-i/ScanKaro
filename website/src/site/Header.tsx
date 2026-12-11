@@ -88,7 +88,7 @@ export default function Header() {
                     {toolsIn(s.key).length > 8 ? (
                       <li>
                         <a href={`#/tools/${s.key}`} style={{ color: 'var(--primary)', fontWeight: 700 }}>
-                          All {toolsIn(s.key).length} →
+                          All {toolsIn(s.key).length} tools
                         </a>
                       </li>
                     ) : null}
@@ -98,7 +98,7 @@ export default function Header() {
             </div>
             <div className="mega-foot">
               <span className="muted">Free to use. No sign-up. Files never leave your device.</span>
-              <a href="#/tools">Browse every tool →</a>
+              <a href="#/tools">Browse every tool</a>
             </div>
           </div>
         </div>

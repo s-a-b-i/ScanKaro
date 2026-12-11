@@ -85,8 +85,9 @@ export function FileRow({
           <span className="tag" style={{ background: `${TAG[file.kind]}1f`, color: TAG[file.kind] }}>
             {ext}
           </span>
-          {formatSize(file.size)} · {formatDate(file.updated)}
-          {file.folder ? ` · ${file.folder}` : ''}
+          <span style={{ marginRight: 10 }}>{formatSize(file.size)}</span>
+          <span style={{ marginRight: 10 }}>{formatDate(file.updated)}</span>
+          {file.folder ? <span>{file.folder}</span> : null}
         </small>
       </div>
       {file.favorite ? <Icon name="star" className="star-on" /> : null}
@@ -107,25 +108,25 @@ export function FileRow({
   );
 }
 
-/** Coloured square with the category's icon. */
-export function CatIcon({ section, size }: { section: string; size?: number }) {
+/** The category's icon in its colour (no tile, no background). */
+export function CatIcon({ section }: { section: string; size?: number }) {
   const sec = sectionOf(section);
   return (
-    <span className="cicon" style={{ background: sec?.color ?? '#5b45f0', ...(size ? { width: size, height: size } : null) }}>
-      <Icon name={sec?.icon ?? 'apps'} />
+    <span className="ms" style={{ color: sec?.color }} aria-hidden="true">
+      {sec?.icon ?? 'apps'}
     </span>
   );
 }
 
-/** One tool as a card: soft coloured icon, name, one line. */
+/** One tool in the hairline grid: icon, name, one line. */
 export function ToolCard({ tool }: { tool: Tool }) {
-  const color = sectionOf(tool.section)?.color ?? '#5b45f0';
+  const color = sectionOf(tool.section)?.color;
   return (
     <a className="tcard" href={`#/tool/${tool.key}`}>
-      <span className="ticon" style={{ background: `${color}17`, color }}>
+      <span className="ticon" style={{ color }}>
         <Icon name={tool.icon} />
       </span>
-      <span style={{ display: 'grid', gap: 4 }}>
+      <span>
         <strong>
           {tool.label}
           {tool.isNew ? <span className="new">New</span> : null}

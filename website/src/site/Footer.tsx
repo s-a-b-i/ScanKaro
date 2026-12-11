@@ -15,7 +15,7 @@ export default function Footer() {
               DoItAll
             </a>
             <p>Free online tools for PDFs, scans, photos, video and audio. Everything runs in your browser, so your files stay on your device.</p>
-            <a className="btn btn-white" href={APP.playStoreUrl} target="_blank" rel="noreferrer">
+            <a className="btn" href={APP.playStoreUrl} target="_blank" rel="noreferrer">
               <Icon name="android" /> Get the Android app
             </a>
           </div>
