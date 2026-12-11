@@ -63,7 +63,7 @@ function usePhonePhotos() {
       if (p.granted) {
         setAccess('granted');
         void load();
-      } else setAccess(p.canAskAgain ? 'ask' : 'blocked');
+      } else setAccess('ask'); // Not asked yet reads as "can't ask again" on Android: offer Allow first.
     });
   }, [load]);
 

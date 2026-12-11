@@ -12,7 +12,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 
+import { FileThumb as KeptThumb, TypeTag } from '../components/FileThumb';
 import { Icon } from '../components/Icon';
+import { SkeletonRows } from '../components/Loaders';
+import { downloadHistory } from '../utils/downloader';
 import { MenuAction, MenuSheet } from '../components/MenuSheet';
 import { SearchField } from '../components/SearchField';
 import { TextPrompt } from '../components/tools/TextPrompt';
@@ -86,7 +89,16 @@ export default function FilesScreen() {
   const [prompt, setPrompt] = useState<null | { kind: 'rename'; file: KeptFile } | { kind: 'folder'; file?: KeptFile }>(null);
   const [mover, setMover] = useState<KeptFile | null>(null);
 
-  const load = useCallback(() => void listKept().then((all) => setFiles([...all])), []);
+  const [loaded, setLoaded] = useState(false);
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const load = useCallback(() => {
+    void listKept().then((all) => {
+      setFiles([...all]);
+      setLoaded(true);
+    });
+    // Covers and video thumbnails saved with downloads.
+    void downloadHistory().then((h) => setThumbs(Object.fromEntries(h.filter((e) => e.thumb).map((e) => [e.id, e.thumb!]))));
+  }, []);
   useEffect(() => {
     load();
     return onKeptChange(load);
@@ -232,6 +244,11 @@ export default function FilesScreen() {
             </View>
           }
           ListEmptyComponent={
+            !loaded ? (
+              <View className="pt-2">
+                <SkeletonRows count={7} thumb={52} />
+              </View>
+            ) : (
             <View className="items-center px-6 py-16">
               <Icon name={tab === 'favorites' ? 'star-border' : 'folder-open'} size={40} className="text-on-surface-variant" />
               <Text className="mt-3 text-center font-inter-semibold text-[16px] text-on-surface">
@@ -243,6 +260,7 @@ export default function FilesScreen() {
                   : 'Files you keep from the tools, your downloads, and files you add with + show up here.'}
               </Text>
             </View>
+            )
           }
           renderItem={({ item: f }) => (
             <Pressable
@@ -253,13 +271,14 @@ export default function FilesScreen() {
               accessibilityHint="Opens the file. Long-press for more."
               className="mb-1 flex-row items-center rounded-2xl px-1 py-2 active:bg-surface-container"
             >
-              <FileThumb f={f} />
-              <View className="ml-3 flex-1">
-                <Text className="font-inter-semibold text-[15px] text-on-surface" numberOfLines={1}>
-                  {f.name}
+              <KeptThumb file={f} thumb={thumbs[f.id]} width={f.kind === 'audio' ? 52 : 68} height={52} />
+              <View className="ml-3 mr-1 flex-1">
+                <TypeTag file={f} />
+                <Text className="mt-1 font-inter-semibold text-[14.5px] text-on-surface" numberOfLines={1}>
+                  {f.name.replace(/\.[a-z0-9]{2,4}$/i, '')}
                 </Text>
                 <Text className="mt-0.5 font-inter text-[12.5px] text-on-surface-variant" numberOfLines={1}>
-                  {formatSize(f.size)} · {extOf(f.name).toUpperCase()} · {new Date(f.createdAt).toLocaleDateString()}
+                  {formatSize(f.size)} · {new Date(f.createdAt).toLocaleDateString()}
                   {f.source === 'download' ? ' · Downloaded' : ''}
                 </Text>
               </View>

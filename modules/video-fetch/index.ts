@@ -36,6 +36,16 @@ export type FetchInfo = {
   formats: FetchFormat[];
 };
 
+export type FetchStream = {
+  url: string | null;
+  headers: Record<string, string>;
+  title?: string | null;
+  /** Seconds. */
+  duration: number;
+  thumbnail?: string | null;
+  uploader?: string | null;
+};
+
 export type FetchProgress = {
   jobId: string;
   /** 0..1 for the current file, or -1 before the download itself starts. */
@@ -52,6 +62,7 @@ declare class VideoFetchNative extends NativeModule<Events> {
   update(nightly: boolean): Promise<'updated' | 'up-to-date'>;
   getInfo(url: string): Promise<FetchInfo>;
   search(query: string, limit: number, source: string): Promise<string>;
+  stream(url: string, format: string): Promise<FetchStream>;
   download(jobId: string, url: string, format: string, audio: string | null): Promise<{ uri: string; name: string; size: number }>;
   cancel(jobId: string): boolean;
   takeSharedText(): string | null;
@@ -71,6 +82,8 @@ export const update = (nightly = false) => need().update(nightly);
 export const getInfo = (url: string) => need().getInfo(url);
 /** yt-dlp's JSON for a YouTube or SoundCloud search (parse it with JSON.parse). */
 export const search = (query: string, limit = 15, source: 'youtube' | 'soundcloud' = 'youtube') => need().search(query, limit, source);
+/** The address to play a link (or "ytsearch1:…") without downloading it. */
+export const stream = (url: string, format = 'ba[ext=m4a]/ba/b') => need().stream(url, format);
 export const download = (jobId: string, url: string, format: string, audio: 'm4a' | 'mp3' | null = null) =>
   need().download(jobId, url, format, audio);
 export const cancel = (jobId: string) => (native ? native.cancel(jobId) : false);

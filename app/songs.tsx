@@ -5,7 +5,6 @@
  * (YouTube, SoundCloud, Spotify, Apple Music…) shows that one song. Saved songs are listed
  * below and open in the player.
  */
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -15,6 +14,7 @@ import { Spinner as ActivityIndicator, SkeletonRows } from '../components/Loader
 
 import { tint } from '../components/CircleTool';
 import { Icon } from '../components/Icon';
+import { FullPlayer, MiniPlayer, PlayItem, useSongPlayer } from '../components/songs/SongPlayer';
 import { SongsHome } from '../components/songs/SongsHome';
 import { useToast } from '../components/Toast';
 import { guard, ToolShell } from '../components/tools/ToolKit';
@@ -62,10 +62,9 @@ export default function SongsScreen() {
   const cancels = useRef<Record<string, () => void>>({});
   const searchSeq = useRef(0);
 
-  // 30-second previews.
-  const player = useAudioPlayer(null);
-  const status = useAudioPlayerStatus(player);
-  const [previewId, setPreviewId] = useState<string | null>(null);
+  // The song player (full songs, streamed; saved songs from the phone).
+  const sp = useSongPlayer();
+  const [playerOpen, setPlayerOpen] = useState(false);
 
   const loadSaved = useCallback(
     () => void listKept().then((all) => setSaved(all.filter((f) => f.kind === 'audio' && f.source === 'download').slice(0, 30))),
@@ -120,23 +119,31 @@ export default function SongsScreen() {
     setQuery(text);
   };
 
-  const togglePreview = (song: SongResult) => {
-    if (!song.preview) return;
-    if (previewId === song.id) {
-      if (status.playing) player.pause();
-      else player.play();
+  /** Plays a song from the results (they become the queue, so Next goes down the list). */
+  const playSong = (song: SongResult) => {
+    if (sp.current?.id === song.id) {
+      sp.toggle();
       return;
     }
-    player.replace({ uri: song.preview });
-    player.play();
-    setPreviewId(song.id);
+    const list = results ?? [song];
+    const items: PlayItem[] = list.map((r) => {
+      const st = rows[r.id];
+      const kept = st && 'done' in st ? st.done : null;
+      return { id: r.id, title: r.title, artist: r.uploader, thumbnail: r.thumbnail, song: r, localUri: kept?.uri };
+    });
+    sp.playQueue(items, Math.max(0, list.findIndex((r) => r.id === song.id)));
+  };
+
+  /** Plays the saved songs, starting at `f`. */
+  const playSaved = (f: KeptFile) => {
+    const items: PlayItem[] = saved.map((k) => ({ id: k.id, title: k.name.replace(/\.[a-z0-9]+$/i, ''), localUri: k.uri }));
+    sp.playQueue(items, Math.max(0, saved.findIndex((k) => k.id === f.id)));
   };
 
   const download = (song: SongResult) => {
     const state = rows[song.id];
     if (state && 'done' in state) return openKeptFile(router, state.done);
     if (state) return; // already saving
-    if (previewId) player.pause();
     const set = (s: RowState) => setRows((r) => ({ ...r, [song.id]: s }));
     set({ progress: null, stage: 'starting' });
     const job = downloadSong(
@@ -170,7 +177,21 @@ export default function SongsScreen() {
   const typing = query.trim().length >= 2;
 
   return (
-    <ToolShell title="Songs">
+    <ToolShell title="Songs" footer={sp.current ? <MiniPlayer p={sp} onOpen={() => setPlayerOpen(true)} /> : undefined}>
+      <FullPlayer
+        p={sp}
+        visible={playerOpen && !!sp.current}
+        onClose={() => setPlayerOpen(false)}
+        saveState={(() => {
+          const id = sp.current?.id;
+          const st = id ? rows[id] : undefined;
+          return st ? ('done' in st ? 'saved' : 'saving') : 'idle';
+        })()}
+        onSave={() => {
+          const song = sp.current?.song;
+          if (song) download(song);
+        }}
+      />
       {/* Search */}
       <View className="mt-2 flex-row items-center rounded-full bg-surface-container pl-4 pr-1.5">
         <Icon name="search" size={21} className="text-on-surface-variant" />
@@ -221,10 +242,10 @@ export default function SongsScreen() {
                 onPress={() => setSource(t.key)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: on }}
-                className={`h-9 flex-1 items-center justify-center rounded-full ${on ? 'bg-surface-container-lowest' : ''}`}
-                style={on ? { elevation: 1 } : undefined}
+                className={`h-9 flex-1 items-center justify-center rounded-full ${on ? 'bg-primary' : ''}`}
+                style={undefined}
               >
-                <Text className={`font-inter-semibold text-[13.5px] ${on ? 'text-on-surface' : 'text-on-surface-variant'}`}>{t.label}</Text>
+                <Text className={`font-inter-semibold text-[13.5px] ${on ? 'text-on-primary' : 'text-on-surface-variant'}`}>{t.label}</Text>
               </Pressable>
             );
           })}
@@ -266,8 +287,9 @@ export default function SongsScreen() {
                 song={song}
                 state={rows[song.id]}
                 format={format}
-                previewing={previewId === song.id && status.playing}
-                onPreview={() => togglePreview(song)}
+                playing={sp.current?.id === song.id}
+                paused={sp.current?.id === song.id && !sp.status.playing && !sp.loading}
+                onPlay={() => playSong(song)}
                 onDownload={() => download(song)}
                 onCancel={() => cancels.current[song.id]?.()}
               />
@@ -297,7 +319,7 @@ export default function SongsScreen() {
           {saved.map((f) => (
             <Pressable
               key={f.id}
-              onPress={() => openKeptFile(router, f)}
+              onPress={() => playSaved(f)}
               accessibilityRole="button"
               accessibilityHint="Plays the song"
               className="mb-1.5 flex-row items-center rounded-2xl px-2 py-2 active:bg-surface-container"
@@ -345,16 +367,19 @@ function SongRow({
   song,
   state,
   format,
-  previewing,
-  onPreview,
+  playing,
+  paused,
+  onPlay,
   onDownload,
   onCancel,
 }: {
   song: SongResult;
   state: RowState;
   format: string;
-  previewing: boolean;
-  onPreview: () => void;
+  /** This is the song in the player. */
+  playing: boolean;
+  paused: boolean;
+  onPlay: () => void;
   onDownload: () => void;
   onCancel: () => void;
 }) {
@@ -373,7 +398,7 @@ function SongRow({
         : null;
   return (
     <Pressable
-      onPress={song.preview ? onPreview : onDownload}
+      onPress={onPlay}
       accessibilityRole="button"
       accessibilityLabel={`${song.title}${song.uploader ? `, ${song.uploader}` : ''}`}
       className="flex-row items-center rounded-2xl py-2 active:bg-surface-container"
@@ -386,13 +411,11 @@ function SongRow({
             <Icon name="music-note" size={24} className="text-on-surface-variant" />
           </View>
         )}
-        {song.preview ? (
-          <View className="absolute inset-0 items-center justify-center" style={{ backgroundColor: previewing ? 'rgba(0,0,0,0.35)' : 'transparent' }}>
-            <View className="h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}>
-              <Icon name={previewing ? 'pause' : 'play-arrow'} size={18} dim={false} color="#ffffff" />
-            </View>
+        <View className="absolute inset-0 items-center justify-center" style={{ backgroundColor: playing ? 'rgba(0,0,0,0.4)' : 'transparent' }}>
+          <View className="h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: playing ? GREEN : 'rgba(0,0,0,0.45)' }}>
+            <Icon name={playing && !paused ? 'graphic-eq' : 'play-arrow'} size={18} dim={false} color="#ffffff" />
           </View>
-        ) : null}
+        </View>
       </View>
       <View className="ml-3 flex-1">
         <Text className="font-inter-semibold text-[15px] leading-[19px] text-on-surface" numberOfLines={1}>

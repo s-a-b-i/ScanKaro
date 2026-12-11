@@ -110,6 +110,30 @@ class VideoFetchModule : Module() {
     }
 
     /**
+     * The direct address to play `url` (a link or a "ytsearch1:…" search) in format `format`,
+     * without downloading: the stream's URL and the headers it needs, plus title, length, picture.
+     */
+    AsyncFunction("stream") { url: String, format: String, promise: Promise ->
+      run(promise) {
+        ensureReady()
+        val request = YoutubeDLRequest(url)
+          .addOption("--no-playlist")
+          .addOption("--playlist-items", "1")
+          .addOption("-f", format)
+        val info = YoutubeDL.getInstance().getInfo(request)
+        val chosen = info.requestedFormats?.firstOrNull()
+        mapOf(
+          "url" to (info.url ?: chosen?.url),
+          "headers" to (info.httpHeaders ?: chosen?.httpHeaders ?: emptyMap<String, String>()),
+          "title" to (info.title ?: info.fulltitle),
+          "duration" to info.duration,
+          "thumbnail" to info.thumbnail,
+          "uploader" to info.uploader,
+        )
+      }
+    }
+
+    /**
      * Searches YouTube ("youtube") or SoundCloud ("soundcloud") for `query` and resolves with
      * yt-dlp's JSON for the result list (one level deep: titles, links, lengths, pictures).
      */

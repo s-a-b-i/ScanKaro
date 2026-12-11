@@ -92,12 +92,12 @@ export function Scrubber({ value, onPreview, onChange, label, valueText, step = 
           {buffered !== undefined && width > 0 ? (
             <View
               className={onDark ? '' : 'bg-on-surface-variant/30'}
-              style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: clamp(buffered) * width, backgroundColor: onDark ? 'rgba(255,255,255,0.45)' : undefined }}
+              style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: clamp(buffered) * width, ...(onDark ? { backgroundColor: 'rgba(255,255,255,0.45)' } : null) }}
             />
           ) : null}
           <View
             className={onDark ? '' : 'bg-primary'}
-            style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: shown * width, backgroundColor: fill }}
+            style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: shown * width, ...(fill ? { backgroundColor: fill } : null) }}
           />
         </View>
         {width > 0 ? (
@@ -110,7 +110,7 @@ export function Scrubber({ value, onPreview, onChange, label, valueText, step = 
               width: drag !== null ? 18 : 14,
               height: drag !== null ? 18 : 14,
               borderRadius: 9,
-              backgroundColor: fill,
+              ...(fill ? { backgroundColor: fill } : null),
             }}
           />
         ) : null}

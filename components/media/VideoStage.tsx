@@ -10,6 +10,8 @@
 import { useEventListener } from 'expo';
 import { StatusBar } from 'expo-status-bar';
 import { useVideoPlayer, VideoView } from 'expo-video';
+
+import { Spinner } from '../Loaders';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -252,6 +254,12 @@ export function VideoStage({ item, position, loop, hasPrev, hasNext, onPrev, onN
         accessibilityLabel={shown ? 'Hide controls' : 'Show controls'}
         accessibilityRole="button"
       />
+
+      {status === 'loading' ? (
+        <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
+          <Spinner size={44} color="#ffffff" />
+        </View>
+      ) : null}
 
       {status === 'error' ? (
         <View pointerEvents="none" className="absolute inset-x-8 top-1/3 items-center">

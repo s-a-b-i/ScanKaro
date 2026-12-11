@@ -8,6 +8,8 @@
  * play/pause and ±10 s.
  */
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+
+import { Spinner } from '../Loaders';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -303,7 +305,11 @@ export function AudioStage(props: Props) {
             accessibilityLabel={status.playing ? 'Pause' : 'Play'}
             className="h-[72px] w-[72px] items-center justify-center rounded-full bg-primary active:opacity-85"
           >
-            <Icon name={status.playing ? 'pause' : 'play-arrow'} size={38} className="text-on-primary" />
+            {!status.isLoaded || status.isBuffering ? (
+              <Spinner size={30} color="#ffffff" />
+            ) : (
+              <Icon name={status.playing ? 'pause' : 'play-arrow'} size={38} className="text-on-primary" />
+            )}
           </Pressable>
           <IconButton icon="skip-next" label="Next" onPress={onNext} disabled={!hasNext} size={52} iconSize={32} />
           <IconButton

@@ -4,7 +4,6 @@
  * (Video / Audio), downloads with progress on the page, then plays, shares or saves to the
  * gallery. Recent downloads are listed below. (utils/downloader.ts, utils/videoSites.ts)
  */
-import FontAwesome6 from '@expo/vector-icons/FontAwesome6';
 import * as Clipboard from 'expo-clipboard';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -35,30 +34,6 @@ import { deleteKept, formatDuration, formatSize, KeptFile, kindOf, shareFile } f
 import { downloadVideo, engineVersion, musicService, refreshEngine, VideoOption, videoFetchAvailable } from '../utils/videoSites';
 
 const BLUE = '#2563eb';
-
-/** The platforms shown under the link box (brand icon, colour). */
-const PLATFORMS: { name: string; icon: string; color: string }[] = [
-  { name: 'YouTube', icon: 'youtube', color: '#ff0000' },
-  { name: 'Instagram', icon: 'instagram', color: '#e1306c' },
-  { name: 'TikTok', icon: 'tiktok', color: '#111111' },
-  { name: 'Facebook', icon: 'facebook', color: '#1877f2' },
-  { name: 'X', icon: 'x-twitter', color: '#111111' },
-  { name: 'Snapchat', icon: 'snapchat', color: '#e6c200' },
-  { name: 'Pinterest', icon: 'pinterest', color: '#e60023' },
-  { name: 'Vimeo', icon: 'vimeo-v', color: '#1ab7ea' },
-  { name: 'Reddit', icon: 'reddit-alien', color: '#ff4500' },
-  { name: 'Twitch', icon: 'twitch', color: '#9146ff' },
-  { name: 'SoundCloud', icon: 'soundcloud', color: '#ff5500' },
-  { name: 'Dailymotion', icon: 'dailymotion', color: '#0a0a0a' },
-];
-
-const BRAND_BY_SITE: Record<string, { icon: string; color: string }> = Object.fromEntries(
-  PLATFORMS.map((p) => [p.name.toLowerCase(), { icon: p.icon, color: p.color }]),
-);
-function brandFor(site: string) {
-  const s = site.toLowerCase();
-  return BRAND_BY_SITE[s] ?? (s.includes('twitter') ? BRAND_BY_SITE.x : undefined);
-}
 
 type Progress = { title: string; thumb?: string; fraction: number | null; stage: string; cancel: () => void };
 
@@ -254,7 +229,7 @@ export default function DownloaderScreen() {
   return (
     <ToolShell title="Video downloader">
       {/* Link box */}
-      <View className="mt-2 rounded-3xl border border-outline-variant/50 bg-surface-container-lowest p-3" style={{ elevation: isDark ? 0 : 2 }}>
+      <View className="mt-2 rounded-3xl border border-outline-variant bg-surface-container-lowest p-3" style={{ elevation: isDark ? 0 : 2 }}>
         <View className="flex-row items-center rounded-2xl bg-surface-container pl-3.5 pr-1.5">
           <Icon name="link" size={20} className="text-on-surface-variant" />
           <TextInput
@@ -295,7 +270,7 @@ export default function DownloaderScreen() {
 
       {/* Looking up */}
       {looking ? (
-        <View className="mt-4 overflow-hidden rounded-3xl border border-outline-variant/50 bg-surface-container-lowest">
+        <View className="mt-4 overflow-hidden rounded-3xl border border-outline-variant bg-surface-container-lowest">
           <Skeleton height={undefined} radius={0} style={{ aspectRatio: 16 / 9 }} />
           <View className="p-4" style={{ gap: 10 }}>
             <Skeleton width="85%" height={16} />
@@ -315,7 +290,7 @@ export default function DownloaderScreen() {
 
       {/* Downloading */}
       {progress ? (
-        <View className="mt-4 rounded-2xl bg-surface-container-low p-3">
+        <View className="mt-4 rounded-2xl border border-outline-variant bg-surface-container p-3">
           <View className="flex-row items-center">
             <View className="h-14 w-20 items-center justify-center overflow-hidden rounded-xl bg-surface-container">
               {progress.thumb ? <Image source={{ uri: progress.thumb }} style={{ width: 80, height: 56 }} resizeMode="cover" /> : <Icon name="movie" size={22} className="text-on-surface-variant" />}
@@ -352,7 +327,7 @@ export default function DownloaderScreen() {
 
       {/* Needs the Android app (iOS) */}
       {restricted ? (
-        <View className="mt-4 rounded-2xl bg-surface-container-low p-4">
+        <View className="mt-4 rounded-2xl border border-outline-variant bg-surface-container p-4">
           <Text className="font-inter-semibold text-[15px] text-on-surface">{restricted} links need the Android app</Text>
           <Text className="mt-1 font-inter text-[13.5px] leading-[19px] text-on-surface-variant">Here, paste a direct link to the file instead.</Text>
         </View>
@@ -360,7 +335,7 @@ export default function DownloaderScreen() {
 
       {/* A video: picture, details, qualities */}
       {video && !done.length && !progress ? (
-        <View className="mt-4 overflow-hidden rounded-3xl border border-outline-variant/50 bg-surface-container-lowest">
+        <View className="mt-4 overflow-hidden rounded-3xl border border-outline-variant bg-surface-container-lowest">
           <View style={{ aspectRatio: 16 / 9 }} className="bg-surface-container">
             {video.thumbnail ? <Image source={{ uri: video.thumbnail }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : null}
             {video.duration > 0 ? (
@@ -395,11 +370,11 @@ export default function DownloaderScreen() {
                     }}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: on, disabled: !has }}
-                    className={`h-9 flex-1 flex-row items-center justify-center rounded-full ${on ? 'bg-surface-container-lowest' : ''}`}
-                    style={[on ? { elevation: 1 } : null, !has ? { opacity: 0.4 } : null]}
+                    className={`h-9 flex-1 flex-row items-center justify-center rounded-full ${on ? 'bg-primary' : ''}`}
+                    style={[!has ? { opacity: 0.4 } : null]}
                   >
-                    <Icon name={k === 'video' ? 'movie' : 'music-note'} size={16} className={on ? 'text-on-surface' : 'text-on-surface-variant'} />
-                    <Text className={`ml-1.5 font-inter-semibold text-[13.5px] ${on ? 'text-on-surface' : 'text-on-surface-variant'}`}>
+                    <Icon name={k === 'video' ? 'movie' : 'music-note'} size={16} className={on ? 'text-on-primary' : 'text-on-surface-variant'} />
+                    <Text className={`ml-1.5 font-inter-semibold text-[13.5px] ${on ? 'text-on-primary' : 'text-on-surface-variant'}`}>
                       {k === 'video' ? 'Video' : 'Audio'}
                     </Text>
                   </Pressable>
@@ -452,7 +427,7 @@ export default function DownloaderScreen() {
 
       {/* Files found on a page or at a direct link */}
       {found?.type === 'media' && !done.length && !progress ? (
-        <View className="mt-4 rounded-3xl border border-outline-variant/50 bg-surface-container-lowest p-3">
+        <View className="mt-4 rounded-3xl border border-outline-variant bg-surface-container-lowest p-3">
           <Text className="mb-2 px-1 font-inter-semibold text-[14px] text-on-surface-variant">
             {found.title ? `Found on “${found.title}”` : 'Found'}
           </Text>
@@ -492,7 +467,7 @@ export default function DownloaderScreen() {
 
       {/* Done */}
       {done.length ? (
-        <View className="mt-4 rounded-3xl border border-outline-variant/50 bg-surface-container-lowest p-4">
+        <View className="mt-4 rounded-3xl border border-outline-variant bg-surface-container-lowest p-4">
           <View className="flex-row items-center">
             <View className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: tint('#16a34a', 0.14) }}>
               <Icon name="check" size={24} dim={false} color="#16a34a" />
@@ -516,22 +491,11 @@ export default function DownloaderScreen() {
       {/* Before anything is found: platforms, how-to and Songs */}
       {!found && !looking && !progress && !done.length ? (
         <>
-          <Text className="mb-3 mt-6 font-inter-bold text-[16px] text-on-surface">Works with</Text>
-          <View className="flex-row flex-wrap" style={{ rowGap: 12 }}>
-            {PLATFORMS.map((p) => (
-              <View key={p.name} className="items-center" style={{ width: '25%' }} accessible accessibilityLabel={p.name}>
-                <View className="h-12 w-12 items-center justify-center rounded-full" style={{ backgroundColor: tint(p.color === '#111111' || p.color === '#0a0a0a' ? '#334155' : p.color, 0.1) }}>
-                  <FontAwesome6 name={p.icon} size={21} color={isDark && (p.color === '#111111' || p.color === '#0a0a0a') ? '#e2e8f0' : p.color} brand />
-                </View>
-                <Text className="mt-1.5 font-inter text-[11.5px] text-on-surface-variant" numberOfLines={1}>
-                  {p.name}
-                </Text>
-              </View>
-            ))}
-          </View>
-          <Text className="mt-2 text-center font-inter text-[12.5px] text-on-surface-variant">…and over 1,000 more sites</Text>
+          <Text className="mt-4 font-inter text-[13.5px] leading-[19px] text-on-surface-variant">
+            Works with YouTube, Instagram, TikTok, Facebook, X and over 1,000 other sites.
+          </Text>
 
-          <View className="mt-5 rounded-2xl bg-surface-container-low p-4">
+          <View className="mt-5 rounded-2xl border border-outline-variant bg-surface-container p-4">
             <Text className="font-inter-semibold text-[15px] text-on-surface">How to download</Text>
             {[
               'In YouTube, Instagram, TikTok or any app, tap Share on the video.',
@@ -550,7 +514,7 @@ export default function DownloaderScreen() {
           </View>
 
           {videoFetchAvailable ? (
-            <Pressable onPress={() => router.push('/songs')} accessibilityRole="button" className="mt-3 flex-row items-center rounded-2xl bg-surface-container-low px-4 py-3 active:opacity-80">
+            <Pressable onPress={() => router.push('/songs')} accessibilityRole="button" className="mt-3 flex-row items-center rounded-2xl border border-outline-variant bg-surface-container px-4 py-3 active:opacity-80">
               <View className="h-10 w-10 items-center justify-center rounded-full" style={{ backgroundColor: tint('#16a34a', 0.12) }}>
                 <Icon name="library-music" size={20} dim={false} color="#16a34a" />
               </View>
@@ -647,13 +611,11 @@ export default function DownloaderScreen() {
   );
 }
 
-/** The site's logo in the corner of the video picture. */
+/** The site's name in the corner of the video picture. */
 function SiteBadge({ site }: { site: string }) {
-  const b = brandFor(site);
   return (
-    <View className="absolute left-2 top-2 flex-row items-center rounded-full px-2.5 py-1" style={{ backgroundColor: 'rgba(255,255,255,0.92)' }}>
-      {b ? <FontAwesome6 name={b.icon} size={12} color={b.color} brand /> : <Icon name="public" size={13} dim={false} color="#334155" />}
-      <Text className="ml-1.5 font-inter-semibold text-[11.5px] text-[#0f172a]">{site}</Text>
+    <View className="absolute left-2 top-2 rounded-full px-2.5 py-1" style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}>
+      <Text className="font-inter-semibold text-[11.5px] text-[#ffffff]">{site}</Text>
     </View>
   );
 }

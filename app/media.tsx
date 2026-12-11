@@ -167,8 +167,12 @@ export default function MediaScreen() {
     [],
   );
 
+  // Android reports "can't ask again" before the first request too, so the Allow button shows
+  // until we have asked once; only a refusal after that leads to the phone's settings.
+  const [asked, setAsked] = useState(false);
   const askPermission = async () => {
     const p = await requestMediaPermission().catch(() => ({ granted: false, canAskAgain: false }));
+    setAsked(true);
     setPerm(p);
   };
 
@@ -436,7 +440,7 @@ export default function MediaScreen() {
             title={`Allow access to your ${tab === 'videos' ? 'videos' : 'audio'}`}
             text={`OmniKit needs permission to list and play the ${tab === 'videos' ? 'videos' : 'music and recordings'} on this phone. Nothing leaves your phone.`}
           >
-            {perm.canAskAgain ? (
+            {perm.canAskAgain || !asked ? (
               <ActionButton icon="lock-open" label="Allow access" onPress={() => void askPermission()} />
             ) : (
               <ActionButton icon="settings" label="Open settings" onPress={() => void Linking.openSettings()} />
