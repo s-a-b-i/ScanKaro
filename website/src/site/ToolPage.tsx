@@ -33,7 +33,7 @@ class Boundary extends Component<{ children: ReactNode; resetKey: string }, { er
 export default function ToolPage({ toolKey }: { toolKey: string }) {
   const tool = toolByKey(toolKey);
   useEffect(() => {
-    document.title = tool ? `${tool.label} · free online · DoItAll` : 'DoItAll';
+    document.title = tool ? `${tool.label} - DoItAll` : 'DoItAll';
     return () => {
       document.title = 'DoItAll';
     };
@@ -61,15 +61,15 @@ export default function ToolPage({ toolKey }: { toolKey: string }) {
   return (
     <>
       <div className="band">
-        <div className="wrap page-hd center" style={{ paddingBottom: 64 }}>
+        <div className="wrap page-hd center">
           <div className="crumbs">
-            <a href="#/">Home</a> <Icon name="chevron_right" /> <a href={`#/tools/${section.key}`}>{info.name}</a> <Icon name="chevron_right" /> {tool.label}
+            <a href="#/">Home</a> <span>/</span> <a href={`#/tools/${section.key}`}>{info.name}</a> <span>/</span> {tool.label}
           </div>
-          <span className="tool-mark" style={{ background: section.color }}>
+          <span className="tool-mark" style={{ color: section.color }}>
             <Icon name={tool.icon} />
           </span>
           <h1 className="page-title">{tool.label}</h1>
-          <p>{tool.desc}. Free, in your browser, and your files are never uploaded.</p>
+          <p>{tool.desc}. Free, and your files stay on your device.</p>
         </div>
       </div>
       <div className="wrap workspace">
@@ -93,32 +93,13 @@ export default function ToolPage({ toolKey }: { toolKey: string }) {
           )}
         </div>
       </div>
-      <section className="howto">
-        <div className="wrap">
-          <h2>How to use {tool.label}</h2>
-          <div className="steps">
-            <div className="step">
-              <h3>Add your file</h3>
-              <p>Drop it on the box above, choose it from your device, or pick one from My files.</p>
-            </div>
-            <div className="step">
-              <h3>Adjust the options</h3>
-              <p>Set what you need. The tool shows a preview, so you can check before you save.</p>
-            </div>
-            <div className="step">
-              <h3>Download</h3>
-              <p>Save or share the result. A copy is kept in My files to open in another tool.</p>
-            </div>
-          </div>
-        </div>
-      </section>
       {related.length ? (
         <section className="related">
           <div className="wrap">
             <div className="sec-head" style={{ marginBottom: 20 }}>
               <h2 style={{ margin: 0 }}>Related tools</h2>
               <a href={`#/tools/${section.key}`} style={{ color: 'var(--primary)', fontWeight: 700 }}>
-                See all <Icon name="arrow_forward" />
+                See all
               </a>
             </div>
             <ToolGrid tools={related} />

@@ -179,3 +179,16 @@
 .segmented button { border-radius: 7px; }
 .drop { border-radius: 14px; }
 .toast { border-radius: 10px; }
+
+/* ---- 3D buttons inside tools (match the site buttons) ---- */
+.abtn { border-radius: 10px; transform: translateY(0); transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.15s; }
+.abtn.primary { border-color: var(--primary-edge); box-shadow: 0 3px 0 var(--primary-edge), 0 5px 12px rgb(36 89 224 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.18); }
+.abtn.ghost { border-color: var(--border-strong); box-shadow: 0 3px 0 var(--border-strong), 0 4px 10px rgb(17 24 39 / 0.06); }
+.abtn.soft { box-shadow: 0 3px 0 rgb(36 89 224 / 0.25); }
+.abtn.danger { border-color: #9f1239; box-shadow: 0 3px 0 #9f1239; }
+.abtn:active:not(:disabled) { transform: translateY(3px); box-shadow: none; }
+.abtn.small { border-radius: 8px; }
+.abtn:disabled { box-shadow: none; }
+.panel { border-radius: 12px; box-shadow: none; }
+.icon-btn { box-shadow: 0 2px 0 var(--border-strong); transition: transform 0.08s, box-shadow 0.08s; }
+.icon-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }

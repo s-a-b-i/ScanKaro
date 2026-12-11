@@ -28,18 +28,13 @@ export default function Catalog({ section }: { section?: string }) {
       <div className="band">
         <div className="wrap page-hd center">
           <div className="crumbs">
-            <a href="#/">Home</a> <Icon name="chevron_right" /> <a href="#/tools">All tools</a>
+            <a href="#/">Home</a> <span>/</span> <a href="#/tools">All tools</a>
             {info ? (
               <>
-                <Icon name="chevron_right" /> {info.name}
+                <span>/</span> {info.name}
               </>
             ) : null}
           </div>
-          {key ? (
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 16 }}>
-              <CatIcon section={key} size={58} />
-            </div>
-          ) : null}
           <h1 className="page-title">{info ? info.name : `All ${TOOLS.length} tools`}</h1>
           <p>{info ? info.blurb : 'Every tool for documents, photos, video and audio. Search, or pick a category.'}</p>
           {!key ? (
@@ -49,7 +44,7 @@ export default function Catalog({ section }: { section?: string }) {
           ) : null}
         </div>
       </div>
-      <div className="wrap" style={{ padding: '36px 0 84px' }}>
+      <div className="wrap" style={{ padding: '28px 0 84px' }}>
         <div className="tabs">
           <a href="#/tools" className={!key ? 'on' : ''}>
             All <em>{TOOLS.length}</em>
@@ -83,7 +78,7 @@ export default function Catalog({ section }: { section?: string }) {
                   <h2 style={{ fontSize: '1.5rem' }}>{SECTION_INFO[x.key].name}</h2>
                 </div>
                 <a href={`#/tools/${x.key}`} style={{ color: 'var(--primary)', fontWeight: 700 }}>
-                  Open category <Icon name="arrow_forward" />
+                  Open category
                 </a>
               </div>
               <ToolGrid tools={toolsIn(x.key)} />
