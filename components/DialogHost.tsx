@@ -1,5 +1,5 @@
 /**
- * OmniKit's pop-up, in place of Android's default alert. Mounted once at the root, it takes
+ * DoItAll's pop-up, in place of Android's default alert. Mounted once at the root, it takes
  * over Alert.alert, so every existing alert in the app (and in libraries) shows in the app's
  * own style: a rounded card with an icon, title, message and full-width buttons. Cancel and
  * destructive buttons are styled as such; three or more buttons stack.
@@ -15,16 +15,24 @@ import { Icon } from './Icon';
 type Dialog = { id: number; title: string; message?: string; buttons: AlertButton[]; options?: AlertOptions };
 
 let seq = 0;
-let push: ((d: Dialog) => void) | null = null;
+/**
+ * Hosts on screen, newest last. The app can mount a second host before the first one goes away
+ * (seen at start-up); each host removes only itself, so dialogs always reach a live one.
+ */
+const hosts: ((d: Dialog) => void)[] = [];
 const pending: Dialog[] = [];
-const nativeAlert = Alert.alert;
 
 /** Shows a dialog (same arguments as Alert.alert). */
 export function showDialog(title: string, message?: string, buttons?: AlertButton[], options?: AlertOptions) {
   const d: Dialog = { id: ++seq, title, message, buttons: buttons?.length ? buttons : [{ text: 'OK' }], options };
-  if (push) push(d);
+  const host = hosts[hosts.length - 1];
+  if (host) host(d);
   else pending.push(d);
 }
+
+// Every Alert.alert in the app shows this dialog, from the moment this file loads (dialogs asked
+// for before the host is on screen wait in `pending`).
+Alert.alert = showDialog as typeof Alert.alert;
 
 /** The icon and colour a dialog gets, from what it says. */
 function lookOf(d: Dialog, isDark: boolean): { icon: React.ComponentProps<typeof Icon>['name']; color: string } {
@@ -41,12 +49,13 @@ export function DialogHost() {
   const [queue, setQueue] = useState<Dialog[]>([]);
 
   useEffect(() => {
-    push = (d) => setQueue((q) => [...q, d]);
+    const host = (d: Dialog) => setQueue((q) => [...q, d]);
+    hosts.push(host);
     if (pending.length) setQueue((q) => [...q, ...pending.splice(0)]);
     Alert.alert = showDialog as typeof Alert.alert;
     return () => {
-      push = null;
-      Alert.alert = nativeAlert;
+      const i = hosts.indexOf(host);
+      if (i >= 0) hosts.splice(i, 1);
     };
   }, []);
 

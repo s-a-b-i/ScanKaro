@@ -22,7 +22,6 @@ import { AppProvider } from '../context/AppProvider';
 import { DialogHost } from '../components/DialogHost';
 import { AppLockGate } from '../components/lock/AppLockGate';
 import { ReminderSync } from '../components/ReminderSync';
-import { ShareLinkHandler } from '../components/ShareLinkHandler';
 import { ToastProvider } from '../components/Toast';
 import { ThemeProvider } from '../constants/theme';
 import { ScanProvider } from '../context/ScanProvider';
@@ -90,7 +89,6 @@ export default function RootLayout() {
         <ScanProvider>
         <ToastProvider>
         <ReminderSync />
-        <ShareLinkHandler />
         <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: 'transparent' } }}>
         <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
         <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
@@ -112,11 +110,9 @@ export default function RootLayout() {
         <Stack.Screen name="card" />
         <Stack.Screen name="trash" />
         <Stack.Screen name="duplicates" />
-        <Stack.Screen name="id-photo" />
         <Stack.Screen name="restore-photo" />
         <Stack.Screen name="translate" />
         <Stack.Screen name="locker" />
-        <Stack.Screen name="passport-camera" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="card-maker" />
         <Stack.Screen name="card-details" />
         <Stack.Screen name="document/[id]" />

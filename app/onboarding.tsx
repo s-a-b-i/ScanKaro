@@ -1,6 +1,6 @@
 /**
- * First launch only. A short splash (the OmniKit logo, name, tagline, loader), then three
- * welcome pages, each with a 3D phone running OmniKit:
+ * First launch only. A short splash (the DoItAll logo, name, tagline, loader), then three
+ * welcome pages, each with a 3D phone running DoItAll:
  *   1. Hub   - Home: every tool as a circle
  *   2. Media - songs and videos found, downloaded and saved
  *   3. Merge - four different files combined into one PDF
@@ -38,42 +38,35 @@ import { Phone3D, PHONE_H, PHONE_W, SCREEN_H, SCREEN_W } from '../components/wel
 import { useTheme } from '../constants/theme';
 import { useApp } from '../context/AppProvider';
 
-type PageKey = 'home' | 'tools' | 'songs' | 'download';
+type PageKey = 'home' | 'files' | 'tools';
 type Page = { key: PageKey; tilt: 'r' | 'l'; title: string; text: string };
 
 const PAGES: Page[] = [
   {
     key: 'home',
     tilt: 'r',
-    title: 'Your whole toolkit, one app',
-    text: 'Scan, PDF, photo, video and music tools, one tap away on Home.',
+    title: 'Scan anything',
+    text: 'Documents, IDs, books and receipts, straight to a clean PDF.',
+  },
+  {
+    key: 'files',
+    tilt: 'l',
+    title: 'Keep it organized',
+    text: 'Folders, search and favorites for every scan and file.',
   },
   {
     key: 'tools',
-    tilt: 'l',
-    title: 'Nearly 100 tools, neatly sorted',
-    text: 'Every tool grouped by what it works on, with search and favorites.',
-  },
-  {
-    key: 'songs',
     tilt: 'r',
-    title: 'Find any song, save it as MP3',
-    text: 'Search by name or browse the charts. Hear a preview, then save it.',
-  },
-  {
-    key: 'download',
-    tilt: 'l',
-    title: 'Download videos from any app',
-    text: 'Share a video from YouTube, Instagram or TikTok to OmniKit and pick the quality.',
+    title: 'Open, edit and convert',
+    text: 'PDF, Word, Excel and PowerPoint tools, all on your phone.',
   },
 ];
 
 /** Screenshots of the real app, light and dark. */
 const SHOTS: Record<PageKey, { light: number; dark: number }> = {
   home: { light: require('../assets/welcome/light-home.jpg'), dark: require('../assets/welcome/dark-home.jpg') },
+  files: { light: require('../assets/welcome/light-files.jpg'), dark: require('../assets/welcome/dark-files.jpg') },
   tools: { light: require('../assets/welcome/light-tools.jpg'), dark: require('../assets/welcome/dark-tools.jpg') },
-  songs: { light: require('../assets/welcome/light-songs.jpg'), dark: require('../assets/welcome/dark-songs.jpg') },
-  download: { light: require('../assets/welcome/light-download.jpg'), dark: require('../assets/welcome/dark-download.jpg') },
 };
 
 const AUTO_MS = 7000;
@@ -121,7 +114,7 @@ function Splash({ c, onDone }: { c: WelcomeColors; onDone: () => void }) {
       <Animated.View style={[logo, { shadowColor: '#2563eb', shadowOpacity: 0.25, shadowRadius: 24, shadowOffset: { width: 0, height: 18 }, elevation: 12, borderRadius: 26 }]}>
         <SplashLogo size={112} />
       </Animated.View>
-      <Animated.Text style={[styles.splashName, { color: c.ink }, name]}>OmniKit</Animated.Text>
+      <Animated.Text style={[styles.splashName, { color: c.ink }, name]}>DoItAll</Animated.Text>
       <Animated.Text style={[styles.splashTag, { color: c.muted }, tag]}>Every tool, one kit.</Animated.Text>
       <View style={styles.spinner}>
         <BrandLoader size={28} />

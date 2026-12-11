@@ -8,7 +8,7 @@ export const appConfig = {
   },
   /**
    * Where documents live. "local" (default): on the device, works offline, no server needed.
-   * "cloud": the OmniKit backend (needs EXPO_PUBLIC_API_URL and a running server).
+   * "cloud": the DoItAll backend (needs EXPO_PUBLIC_API_URL and a running server).
    */
   storage: {
     mode: (process.env.EXPO_PUBLIC_STORAGE === 'cloud' ? 'cloud' : 'local') as 'local' | 'cloud',

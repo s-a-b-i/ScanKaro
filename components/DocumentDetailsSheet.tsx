@@ -100,7 +100,7 @@ export function DocumentDetailsSheet({ document, visible, onClose, onSaved }: Pr
       if (expiresAt && !(await ensureReminderPermission())) {
         Alert.alert(
           'Reminders are off',
-          'The expiry date is saved, but notifications are turned off for OmniKit, so no reminder will appear.',
+          'The expiry date is saved, but notifications are turned off for DoItAll, so no reminder will appear.',
         );
       }
       onSaved();

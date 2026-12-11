@@ -1,5 +1,5 @@
 /**
- * Opens any document: files sent from other apps ("Open with OmniKit" on Android) and
+ * Opens any document: files sent from other apps ("Open with DoItAll" on Android) and
  * files picked from the phone. PDFs go to the PDF viewer; Word, Excel, PowerPoint,
  * OpenDocument, CSV, text and RTF files are drawn here from their own contents, on the
  * device. Older binary Office files (.doc/.xls/.ppt) and unknown types get a card with
@@ -141,7 +141,7 @@ export default function FileViewerScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
-  const params = useLocalSearchParams<{ uri: string; name?: string; mime?: string }>();
+  const params = useLocalSearchParams<{ uri: string; name?: string; mime?: string; keptId?: string }>();
   const [file, setFile] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -154,7 +154,7 @@ export default function FileViewerScreen() {
       .then((loaded) => {
         if (cancelled) return;
         if (loaded.kind === 'pdf') {
-          router.replace({ pathname: '/pdf-viewer', params: { uri: loaded.localUri, name: loaded.name } });
+          router.replace({ pathname: '/pdf-viewer', params: { uri: loaded.localUri, name: loaded.name, keptId: params.keptId ?? '' } });
           return;
         }
         setFile(loaded);
@@ -254,7 +254,7 @@ function Body({ file }: { file: Loaded }) {
         body={
           file.kind === 'legacyOffice'
             ? 'Files saved in the old .doc, .xls or .ppt format can’t be shown here. Open it in another app, or save it as .docx, .xlsx or .pptx.'
-            : 'OmniKit can’t show this kind of file. You can open it in another app or share it.'
+            : 'DoItAll can’t show this kind of file. You can open it in another app or share it.'
         }
       />
     );

@@ -904,7 +904,7 @@ function readHandler(raw: RawPdf, trailer: Map<string, PdfObj>): Handler | null 
     eff = dictGet(enc, 'EFF') ? pick('EFF') : stm;
     if (V === 5) keyLen = 32;
   } else {
-    throw new Error('This PDF uses an encryption method OmniKit does not support.');
+    throw new Error('This PDF uses an encryption method DoItAll does not support.');
   }
   if (V < 5) keyLen = Math.max(5, Math.min(16, keyLen || 5));
 

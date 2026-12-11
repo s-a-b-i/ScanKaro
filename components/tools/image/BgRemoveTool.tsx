@@ -76,7 +76,7 @@ export function BgRemoveTool({ title, icon, introTitle, intro }: { title: string
   if (!image || !cut) {
     return (
       <ToolShell title={title} busy={busy}>
-        <ToolIntro icon={icon} title={introTitle} text={bgRemovalAvailable ? intro : 'Background removal needs the latest version of the app. Update OmniKit and try again.'}>
+        <ToolIntro icon={icon} title={introTitle} text={bgRemovalAvailable ? intro : 'Background removal needs the latest version of the app. Update DoItAll and try again.'}>
           {bgRemovalAvailable ? <PickButtons multiple={false} onPicked={(imgs) => start(imgs[0])} /> : null}
         </ToolIntro>
       </ToolShell>

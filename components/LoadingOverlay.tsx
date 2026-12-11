@@ -13,7 +13,7 @@ type LoadingOverlayProps = {
   onCancel?: () => void;
 };
 
-/** A wait the user must sit through: OmniKit's loader on a card, with progress and Cancel. */
+/** A wait the user must sit through: DoItAll's loader on a card, with progress and Cancel. */
 export function LoadingOverlay({ visible, message = 'Please wait…', progress, onCancel }: LoadingOverlayProps) {
   const { isDark } = useTheme();
   if (!visible) return null;

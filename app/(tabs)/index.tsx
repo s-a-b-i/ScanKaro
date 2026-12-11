@@ -1,3 +1,4 @@
+import * as DocumentPicker from 'expo-document-picker';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
@@ -15,7 +16,6 @@ import { useApp } from '../../context/AppProvider';
 import { useDeleteWithUndo } from '../../hooks/useDeleteWithUndo';
 import { useDraftActions, useRecentItems } from '../../hooks/useRecentItems';
 import { useStartScan } from '../../hooks/useStartScan';
-import { downloadHistory } from '../../utils/downloader';
 import { openKeptFile } from '../../utils/openKept';
 import { formatSize, KeptFile, listKept, onKeptChange } from '../../utils/toolFiles';
 import type { ScanDraft } from '../../utils/scanDraft';
@@ -76,16 +76,12 @@ export default function HomeScreen() {
   const { toggleFavorite } = useApp();
   const deleteWithUndo = useDeleteWithUndo();
 
-  // Recent: scans, unsaved drafts and kept files (downloads, tool results), newest first.
+  // Recent: scans, unsaved drafts and kept files (tool results, added files), newest first.
   const { items: recentDocs, refreshDrafts } = useRecentItems(RECENT_COUNT);
   const { continueDraft, confirmDiscard } = useDraftActions(refreshDrafts);
   const [menuDraft, setMenuDraft] = useState<ScanDraft | null>(null);
   const [kept, setKept] = useState<KeptFile[]>([]);
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const loadKept = useCallback(() => {
-    void listKept().then((all) => setKept(all.slice(0, RECENT_COUNT)));
-    void downloadHistory().then((h) => setThumbs(Object.fromEntries(h.filter((e) => e.thumb).map((e) => [e.id, e.thumb!]))));
-  }, []);
+  const loadKept = useCallback(() => void listKept().then((all) => setKept(all.slice(0, RECENT_COUNT))), []);
   useEffect(() => onKeptChange(loadKept), [loadKept]);
   useFocusEffect(loadKept);
   const recent = [
@@ -96,14 +92,22 @@ export default function HomeScreen() {
     .slice(0, RECENT_COUNT);
 
   const section = (name: string) => () => router.push({ pathname: '/(tabs)/tools', params: { section: name } });
+  /** Starts one tool from the Tools tab (it picks the file or document itself). */
+  const run = (key: string) => () => router.push({ pathname: '/(tabs)/tools', params: { run: key } });
+  /** Any file from the phone, in the right viewer (PDF, Word, Excel, PowerPoint, text, image). */
+  const openFile = async () => {
+    const r = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+    const a = r.canceled ? undefined : r.assets[0];
+    if (a) router.push({ pathname: '/file-viewer', params: { uri: a.uri, name: a.name, mime: a.mimeType ?? '' } });
+  };
   const tools: HomeTool[] = [
     { key: 'scan', label: 'Scan', icon: 'document-scanner', color: '#2563eb', onPress: () => startScan() },
+    { key: 'import', label: 'Import', icon: 'add-photo-alternate', color: '#16a34a', onPress: run('importImg') },
     { key: 'pdf', label: 'PDF tools', icon: 'picture-as-pdf', color: '#e11d48', onPress: section('PDF') },
-    { key: 'image', label: 'Photo tools', icon: 'photo-camera-back', color: '#7c3aed', onPress: section('Image') },
-    { key: 'video', label: 'Video tools', icon: 'movie-edit', color: '#ea580c', onPress: section('Video') },
-    { key: 'songs', label: 'Songs', icon: 'library-music', color: '#16a34a', onPress: () => router.push('/songs') },
-    { key: 'download', label: 'Video download', icon: 'download', color: '#0891b2', onPress: () => router.push('/downloader') },
-    { key: 'player', label: 'Player', icon: 'play-circle-filled', color: '#db2777', onPress: () => router.push('/media') },
+    { key: 'convert', label: 'Convert', icon: 'transform', color: '#ea580c', onPress: () => router.push('/convert-to-pdf') },
+    { key: 'open', label: 'Open a file', icon: 'file-open', color: '#0891b2', onPress: () => void openFile() },
+    { key: 'sign', label: 'Sign', icon: 'draw', color: '#7c3aed', onPress: run('sign') },
+    { key: 'ocr', label: 'Extract text', icon: 'text-snippet', color: '#db2777', onPress: run('ocr') },
     { key: 'all', label: 'All tools', icon: 'apps', color: '#d97706', onPress: () => router.push('/(tabs)/tools') },
   ];
 
@@ -118,7 +122,7 @@ export default function HomeScreen() {
         <View className="flex-row items-center">
           <OmniLogo size={34} />
           <Text className="ml-2.5 flex-1 font-inter-bold text-[24px] tracking-[-0.5px] text-on-surface" numberOfLines={1}>
-            OmniKit
+            DoItAll
           </Text>
           <Pressable
             onPress={() => router.push('/(tabs)/settings')}
@@ -171,7 +175,7 @@ export default function HomeScreen() {
         ) : (
           recent.map(({ key, item }) =>
             item.kind === 'file' ? (
-              <KeptRow key={key} file={item.file} thumb={thumbs[item.file.id]} onPress={() => openKeptFile(router, item.file)} />
+              <KeptRow key={key} file={item.file} onPress={() => openKeptFile(router, item.file)} />
             ) : item.kind === 'doc' ? (
               <DocumentListItem
                 key={key}

@@ -205,7 +205,7 @@ export default function DocumentViewerScreen() {
       'Saving to gallery…',
       async () => {
         const permission = await MediaLibrary.requestPermissionsAsync(true);
-        if (!permission.granted) throw new Error('Allow OmniKit to save photos in Settings, then try again.');
+        if (!permission.granted) throw new Error('Allow DoItAll to save photos in Settings, then try again.');
         for (const uri of pages) await MediaLibrary.saveToLibraryAsync(uri);
         toast.show(pages.length === 1 ? 'Saved to gallery' : `${pages.length} pages saved to gallery`);
       },

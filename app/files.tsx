@@ -15,7 +15,6 @@ import { Alert, FlatList, Image, Pressable, ScrollView, Text, useWindowDimension
 import { FileThumb as KeptThumb, TypeTag } from '../components/FileThumb';
 import { Icon } from '../components/Icon';
 import { SkeletonRows } from '../components/Loaders';
-import { downloadHistory } from '../utils/downloader';
 import { MenuAction, MenuSheet } from '../components/MenuSheet';
 import { SearchField } from '../components/SearchField';
 import { TextPrompt } from '../components/tools/TextPrompt';
@@ -90,14 +89,11 @@ export default function FilesScreen() {
   const [mover, setMover] = useState<KeptFile | null>(null);
 
   const [loaded, setLoaded] = useState(false);
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const load = useCallback(() => {
     void listKept().then((all) => {
       setFiles([...all]);
       setLoaded(true);
     });
-    // Covers and video thumbnails saved with downloads.
-    void downloadHistory().then((h) => setThumbs(Object.fromEntries(h.filter((e) => e.thumb).map((e) => [e.id, e.thumb!]))));
   }, []);
   useEffect(() => {
     load();
@@ -152,6 +148,9 @@ export default function FilesScreen() {
 
   const actions = (f: KeptFile): MenuAction[] => [
     { label: 'Open', icon: 'open-in-new', onPress: () => openKeptFile(router, f) },
+    ...(f.mimeType === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+      ? [{ label: 'Edit PDF', icon: 'edit' as const, onPress: () => router.push({ pathname: '/pdf-editor', params: { uri: f.uri, name: f.name, keptId: f.id } }) }]
+      : []),
     { label: 'Share', icon: 'share', onPress: () => void guard(() => shareFile(f.uri, f.name, f.mimeType)) },
     { label: f.favorite ? 'Remove from favorites' : 'Add to favorites', icon: f.favorite ? 'star' : 'star-border', onPress: () => void guard(() => setFavoriteKept(f.id, !f.favorite)) },
     { label: 'Rename', icon: 'drive-file-rename-outline', onPress: () => setPrompt({ kind: 'rename', file: f }) },
@@ -179,7 +178,12 @@ export default function FilesScreen() {
     >
       <View className="px-5">
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-5" contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }} style={{ flexGrow: 0 }}>
-          {TABS.map((t) => {
+          {TABS.filter((t) => {
+            if (t.value === 'video') return files.some((f) => f.kind === 'video');
+            if (t.value === 'audio') return files.some((f) => f.kind === 'audio');
+            if (t.value === 'downloads') return files.some((f) => f.source === 'download');
+            return true;
+          }).map((t) => {
             const active = t.value === tab;
             return (
               <Pressable
@@ -271,7 +275,7 @@ export default function FilesScreen() {
               accessibilityHint="Opens the file. Long-press for more."
               className="mb-1 flex-row items-center rounded-2xl px-1 py-2 active:bg-surface-container"
             >
-              <KeptThumb file={f} thumb={thumbs[f.id]} width={f.kind === 'audio' ? 52 : 68} height={52} />
+              <KeptThumb file={f} width={f.kind === 'audio' ? 52 : 68} height={52} />
               <View className="ml-3 mr-1 flex-1">
                 <TypeTag file={f} />
                 <Text className="mt-1 font-inter-semibold text-[14.5px] text-on-surface" numberOfLines={1}>
@@ -345,7 +349,7 @@ export default function FilesScreen() {
   );
 }
 
-/** Photos on the phone, plus shortcuts to the phone's videos and music in the media library. */
+/** Photos on the phone. */
 function PhonePane() {
   const router = useRouter();
   const toast = useToast();
@@ -371,20 +375,7 @@ function PhonePane() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [perm?.granted]);
 
-  const shortcuts = (
-    <View className="mb-4 mt-3 flex-row gap-3">
-      {[
-        { label: 'Videos', icon: 'movie' as const, onPress: () => router.push({ pathname: '/media', params: { tab: 'videos' } }) },
-        { label: 'Music', icon: 'library-music' as const, onPress: () => router.push({ pathname: '/media', params: { tab: 'audio' } }) },
-        { label: 'Scans', icon: 'description' as const, onPress: () => router.push('/(tabs)') },
-      ].map((s) => (
-        <Pressable key={s.label} onPress={s.onPress} accessibilityRole="button" className="h-20 flex-1 items-center justify-center rounded-2xl bg-surface-container active:opacity-80">
-          <Icon name={s.icon} size={24} className="text-on-surface" />
-          <Text className="mt-1.5 font-inter-semibold text-[13.5px] text-on-surface">{s.label}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
+  const shortcuts = null;
 
   if (!perm?.granted) {
     return (

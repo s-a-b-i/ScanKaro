@@ -2826,8 +2826,8 @@ async function finish(pdf: Uint8Array, name: string, notes: string[]): Promise<C
   const doc = await PDFDocument.load(pdf, { updateMetadata: false });
   const title = name.replace(/\.(docx|xlsx|pptx|docm|xlsm|pptm)$/i, '');
   doc.setTitle(title);
-  doc.setProducer('OmniKit');
-  doc.setCreator('OmniKit');
+  doc.setProducer('DoItAll');
+  doc.setCreator('DoItAll');
   const bytes = await doc.save();
   const stem = title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Document';
   let outName = `${stem}.pdf`;
