@@ -77,13 +77,13 @@ export const TOOLS: Tool[] = [
 
   // Photos
   { key: 'enhance', label: 'Enhance', desc: 'Brighter, clearer, sharper photos', icon: 'tune', section: 'Image' },
-  { key: 'restorePhoto', label: 'Restore photo', desc: 'Fix old, faded and yellowed photos', icon: 'tune', section: 'Image' },
+  { key: 'restorePhoto', label: 'Restore photo', desc: 'Fix old, faded and yellowed photos', icon: 'history', section: 'Image' },
   { key: 'removeBackground', label: 'Remove background', desc: 'Cut out the subject of a photo', icon: 'content_cut', section: 'Image' },
   { key: 'crop', label: 'Crop', desc: 'Cut an image to a shape or ratio', icon: 'crop', section: 'Image' },
   { key: 'rotateAndFlip', label: 'Rotate & flip', desc: 'Turn or mirror images', icon: 'rotate_90_degrees_ccw', section: 'Image' },
   { key: 'resize', label: 'Resize', desc: 'Change image width and height', icon: 'photo_size_select_large', section: 'Image' },
   { key: 'compressImage', label: 'Compress image', desc: 'Make photos smaller in size', icon: 'compress', section: 'Image' },
-  { key: 'optimize', label: 'Optimize', desc: 'Best size for the quality, automatically', icon: 'tune', section: 'Image' },
+  { key: 'optimize', label: 'Optimize', desc: 'Best size for the quality, automatically', icon: 'speed', section: 'Image' },
   { key: 'watermarkImage', label: 'Watermark image', desc: 'Add a text watermark to photos', icon: 'branding_watermark', section: 'Image' },
   { key: 'addText', label: 'Add text', desc: 'Write text on an image', icon: 'text_fields', section: 'Image' },
   { key: 'colorPicker', label: 'Color picker', desc: 'Get the colour of any point in a photo', icon: 'colorize', section: 'Image' },
