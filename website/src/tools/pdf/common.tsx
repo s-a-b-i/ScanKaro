@@ -1,5 +1,7 @@
 // Local helpers shared by the PDF tools (src/tools/pdf only).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { FileThumb, PreviewModal } from '../../lib/preview';
+import { BrandLoader } from '../../lib/loaders';
 import { PDFDocument, loadPdfJs, pdfBlob, pdfjs } from '../../lib/pdf';
 import { Button, FilePicker, Icon, Modal, useInitialFiles, type PickedFile } from '../../lib/ui';
 import { formatSize } from '../../lib/store';
@@ -360,7 +362,7 @@ export function PdfInput({
       <FilePicker accept={accept} onPick={(fs) => fs[0] && void take(fs[0])} label={label} hint={hint} />
       {busy ? (
         <div className="busy">
-          <span className="spinner" /> <span>Opening…</span>
+          <BrandLoader size={26} /> <span>Opening…</span>
         </div>
       ) : null}
       {err ? (
@@ -376,17 +378,22 @@ export function PdfInput({
 /** "file.pdf · 12 pages · 1.2 MB" with a Change button. */
 export function FileBar({ file, onChange, extra }: { file: LoadedPdf | PickedFile; onChange: () => void; extra?: ReactNode }) {
   const pages = (file as LoadedPdf).pages;
+  const [preview, setPreview] = useState(false);
   return (
     <div className="pdf-filebar">
-      <Icon name="picture_as_pdf" className="pdf-filebar-icon" />
+      <FileThumb blob={file.blob} name={file.name} size={58} onClick={() => setPreview(true)} />
+      {preview ? <PreviewModal blob={file.blob} name={file.name} onClose={() => setPreview(false)} /> : null}
       <div className="pdf-filebar-name">
         <strong>{file.name}</strong>
         <small className="muted">
-          {pages ? `${pages} page${pages === 1 ? '' : 's'} · ` : ''}
+          {pages ? <span style={{ marginRight: 10 }}>{`${pages} page${pages === 1 ? '' : 's'}`}</span> : null}
           {formatSize(file.blob.size)}
           {extra}
         </small>
       </div>
+      <button className="icon-btn" onClick={() => setPreview(true)} aria-label="Preview" title="Preview">
+        <Icon name="visibility" />
+      </button>
       <button className="icon-btn" onClick={onChange} aria-label="Choose another file" title="Choose another file">
         <Icon name="swap_horiz" />
       </button>

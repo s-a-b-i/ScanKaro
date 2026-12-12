@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { sectionOf, type Tool } from '../data';
 import { onFilesChanged, listFiles, getBlob, formatDate, formatSize, type StoredFile } from '../lib/store';
 import { Icon, FileIcon } from '../lib/ui';
+import { Skeleton } from '../lib/loaders';
 
 export function useFiles(opts: { trashed?: boolean; locked?: boolean } = {}): [StoredFile[] | null, () => void] {
   const [files, setFiles] = useState<StoredFile[] | null>(null);
@@ -49,7 +50,8 @@ export function Thumb({ file }: { file: StoredFile }) {
       alive = false;
     };
   }, [cacheKey, file.id, file.kind, src]);
-  return src ? <img className="frow-thumb" src={src} alt="" /> : <FileIcon kind={file.kind} />;
+  if (src) return <img className="frow-thumb" src={src} alt="" />;
+  return file.kind === 'image' || file.kind === 'pdf' ? <Skeleton w={52} h={52} r={10} /> : <FileIcon kind={file.kind} />;
 }
 
 const TAG: Record<string, string> = { pdf: '#e11d48', image: '#16a34a', audio: '#0d9488', video: '#9333ea', doc: '#2563eb', other: '#64748b' };

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { download, share } from './download';
 import { addFile, formatSize, getFile, kindOf, listFiles, type StoredFile } from './store';
 import { go, useRoute } from './router';
+import { BrandLoader } from './loaders';
+import { FileThumb, PreviewModal } from './preview';
 
 export const Icon = ({ name, className = '' }: { name: string; className?: string }) => (
   <span className={`ms ${className}`} aria-hidden="true">
@@ -74,7 +76,7 @@ export function Busy({ task }: { task: ReturnType<typeof useTask> }) {
   if (!task.busy) return null;
   return (
     <div className="busy">
-      <span className="spinner" />
+      <BrandLoader size={26} />
       <span>{task.label}</span>
       {task.progress != null ? (
         <div className="bar">
@@ -455,19 +457,18 @@ export function Result({
 }
 
 function ResultRow({ file, savedId }: { file: PickedFile; savedId?: string }) {
-  const kind = kindOf(file.blob.type, file.name);
-  const [url] = useState(() => URL.createObjectURL(file.blob));
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  const [preview, setPreview] = useState(false);
   return (
     <div className="result-row">
-      {kind === 'image' ? <img className="result-thumb" src={url} alt="" /> : <FileIcon kind={kind} />}
+      <FileThumb blob={file.blob} name={file.name} size={56} onClick={() => setPreview(true)} />
+      {preview ? <PreviewModal blob={file.blob} name={file.name} onClose={() => setPreview(false)} /> : null}
       <div className="result-name">
         <strong>{file.name}</strong>
         <small className="muted">{formatSize(file.blob.size)}</small>
       </div>
       <div className="result-actions">
-        <Button small kind="ghost" icon="visibility" onClick={() => window.open(url, '_blank')}>
-          Open
+        <Button small kind="ghost" icon="visibility" onClick={() => setPreview(true)}>
+          Preview
         </Button>
         <Button small kind="ghost" icon="share" onClick={() => void share(file.blob, file.name)}>
           Share
@@ -495,6 +496,7 @@ export function FileList({
   onChange: (f: PickedFile[]) => void;
   reorder?: boolean;
 }) {
+  const [preview, setPreview] = useState<PickedFile | null>(null);
   const move = (i: number, d: number) => {
     const next = [...files];
     const [x] = next.splice(i, 1);
@@ -503,9 +505,10 @@ export function FileList({
   };
   return (
     <div className="flist">
+      {preview ? <PreviewModal blob={preview.blob} name={preview.name} onClose={() => setPreview(null)} /> : null}
       {files.map((f, i) => (
         <div key={i + f.name} className="flist-row">
-          <FileIcon kind={kindOf(f.blob.type, f.name)} />
+          <FileThumb blob={f.blob} name={f.name} size={46} onClick={() => setPreview(f)} />
           <span className="pick-name">{f.name}</span>
           <small className="muted">{formatSize(f.blob.size)}</small>
           {reorder ? (
