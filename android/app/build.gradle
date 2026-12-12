@@ -89,10 +89,10 @@ android {
 
     namespace 'com.bytegens.ScanKaro'
     defaultConfig {
-        applicationId 'com.bytegens.ScanKaro'
+        applicationId 'com.extbeacon.doitall'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        versionCode 7
         versionName "1.0.0"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
@@ -104,15 +104,25 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // DoItAll upload key: its path and passwords live in the user-level
+        // ~/.gradle/gradle.properties (DOITALL_UPLOAD_*), never in this repository.
+        if (findProperty('DOITALL_UPLOAD_STORE_FILE')) {
+            release {
+                storeFile file(findProperty('DOITALL_UPLOAD_STORE_FILE'))
+                storePassword findProperty('DOITALL_UPLOAD_STORE_PASSWORD')
+                keyAlias findProperty('DOITALL_UPLOAD_KEY_ALIAS')
+                keyPassword findProperty('DOITALL_UPLOAD_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            // Signed with the DoItAll upload key when it is set up on this computer; otherwise
+            // with the debug key (fine for testing, not accepted by Google Play).
+            signingConfig findProperty('DOITALL_UPLOAD_STORE_FILE') ? signingConfigs.release : signingConfigs.debug
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
             shrinkResources enableShrinkResources.toBoolean()
             minifyEnabled enableMinifyInReleaseBuilds

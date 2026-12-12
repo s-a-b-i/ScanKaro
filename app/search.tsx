@@ -7,7 +7,6 @@
  * photos by file name.
  */
 import * as DocumentPicker from 'expo-document-picker';
-import * as MediaLibrary from 'expo-media-library';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, FlatList, Image, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -36,45 +35,14 @@ const PHONE_PHOTOS = 300;
 
 type PhonePhoto = { id: string; uri: string; name: string; at: number };
 
-/** The phone's newest photos, once the user allows it. */
+/**
+ * Phone photos are not read: DoItAll has no full photo access (Google Play allows it only for
+ * gallery apps). Photos come in through the system photo picker instead.
+ */
 function usePhonePhotos() {
-  const [photos, setPhotos] = useState<PhonePhoto[]>([]);
-  const [access, setAccess] = useState<'unknown' | 'granted' | 'ask' | 'blocked' | 'unavailable'>('unknown');
-
-  const load = useCallback(async () => {
-    try {
-      const page = await MediaLibrary.getAssetsAsync({
-        first: PHONE_PHOTOS,
-        mediaType: MediaLibrary.MediaType.photo,
-        sortBy: [[MediaLibrary.SortBy.creationTime, false]],
-      });
-      setPhotos(page.assets.map((a) => ({ id: a.id, uri: a.uri, name: a.filename, at: a.creationTime })));
-    } catch {
-      setPhotos([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (Platform.OS === 'web') {
-      setAccess('unavailable');
-      return;
-    }
-    void MediaLibrary.getPermissionsAsync().then((p) => {
-      if (p.granted) {
-        setAccess('granted');
-        void load();
-      } else setAccess('ask'); // Not asked yet reads as "can't ask again" on Android: offer Allow first.
-    });
-  }, [load]);
-
-  const allow = async () => {
-    const p = await MediaLibrary.requestPermissionsAsync();
-    if (p.granted) {
-      setAccess('granted');
-      void load();
-    } else setAccess(p.canAskAgain ? 'ask' : 'blocked');
-  };
-
+  const photos: PhonePhoto[] = [];
+  const access = 'unavailable' as 'unknown' | 'granted' | 'ask' | 'blocked' | 'unavailable';
+  const allow = async () => {};
   return { photos, access, allow };
 }
 
@@ -242,7 +210,7 @@ export default function SearchScreen() {
             autoFocus
             value={query}
             onChangeText={setQuery}
-            placeholder="Search documents, text, photos"
+            placeholder="Search documents and text"
             placeholderTextColor={colors['on-surface-variant']}
             returnKeyType="search"
             className="ml-2 flex-1 py-0 font-inter text-[16px] text-on-surface"

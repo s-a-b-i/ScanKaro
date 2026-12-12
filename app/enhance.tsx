@@ -21,6 +21,7 @@ import { DEFAULT_ENHANCE_FILTER, ENHANCE_FILTERS, EnhanceFilter } from '../utils
 import { addPageWithPrompt } from '../utils/galleryImport';
 import { rotateJpeg } from '../utils/imageFiles';
 import { applyFilterToFile, createFilterPreview, LightAdjust, NO_ADJUST } from '../utils/skiaImage';
+import type { PageStats } from '../utils/scanFilter';
 import { goBackOr } from '../utils/navigation';
 
 /** Size of the on-screen preview. */
@@ -36,6 +37,8 @@ type PagePreview = {
   originalUri: string;
   render: (filter: EnhanceFilter, adjust?: LightAdjust) => string;
   thumbs: Record<EnhanceFilter, string>;
+  /** The page's measurements; Save reuses them instead of measuring the page again. */
+  stats: PageStats;
 };
 
 /** Builds the preview and thumbnails for one page (native rendering, cached per filter). */
@@ -48,6 +51,7 @@ async function buildPreview(pageUri: string): Promise<PagePreview> {
     originalUri: preview.render('original'),
     render: preview.render,
     thumbs,
+    stats: preview.stats,
   };
 }
 
@@ -119,18 +123,32 @@ export default function EnhanceScreen() {
   // rotating) always starts from the source instead of enhancing twice.
   const sourceOf = useRef(new Map<string, string>());
   const sourceFor = (uri: string) => sourceOf.current.get(uri) ?? uri;
+  // Measurements per source image, from its preview. Measuring a page takes ~15 s of JS on
+  // a low-end phone, so Save reuses them (they don't depend on the image size).
+  const statsOf = useRef(new Map<string, PageStats>());
+  // Source image the current preview was built from.
+  const builtFor = useRef<string | null>(null);
 
   // Build the preview whenever the shown page changes (new page, rotation, …).
   useEffect(() => {
     if (!pageUri) return;
+    // Same source image as the preview on screen (e.g. Save just swapped the page for its
+    // enhanced copy): nothing to rebuild.
+    if (builtFor.current === sourceFor(pageUri)) return;
     let cancelled = false;
     setLoading(true);
     setPreview(null);
     void (async () => {
       try {
         await nextFrame();
-        const built = await buildPreview(sourceFor(pageUri));
+        // The page changed in the meantime (the screen opens on page 1 right after mount):
+        // don't spend seconds preparing a page that is no longer shown.
         if (cancelled) return;
+        const source = sourceFor(pageUri);
+        const built = await buildPreview(source);
+        statsOf.current.set(source, built.stats);
+        if (cancelled) return;
+        builtFor.current = source;
         setPreview(built);
         setShownUri(built.render(filterRef.current, adjustRef.current));
       } catch (error) {
@@ -217,7 +235,7 @@ export default function EnhanceScreen() {
         // Apply the chosen filter and lighting to every page at full size.
         for (let i = 0; i < pages.length; i++) {
           const sourceUri = sourceFor(pages[i]);
-          const enhancedUri = (await applyFilterToFile(sourceUri, filter, FINAL_MAX_SIDE, 90, adjust)).uri;
+          const enhancedUri = (await applyFilterToFile(sourceUri, filter, FINAL_MAX_SIDE, 90, adjust, statsOf.current.get(sourceUri))).uri;
           sourceOf.current.set(enhancedUri, sourceUri);
           updatePage(i, enhancedUri);
           finalPages[i] = enhancedUri;

@@ -170,7 +170,7 @@ export default function HomeScreen() {
         {recent.length === 0 ? (
           <View className="items-center rounded-2xl bg-surface-container-low px-4 py-8">
             <Icon name="history" size={30} className="text-on-surface-variant" />
-            <Text className="mt-2 font-inter text-[14px] text-on-surface-variant">Your scans, downloads and files will show here.</Text>
+            <Text className="mt-2 font-inter text-[14px] text-on-surface-variant">Your scans and files will show here.</Text>
           </View>
         ) : (
           recent.map(({ key, item }) =>

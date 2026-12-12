@@ -1,3 +1,5 @@
+import Constants from 'expo-constants';
+
 /**
  * Frontend config. Use EXPO_PUBLIC_* in .env — never commit secrets.
  */
@@ -41,6 +43,9 @@ export const appConfig = {
     useMockData: process.env.EXPO_PUBLIC_USE_MOCK_DATA !== 'false',
   },
   app: {
-    version: '4.2.1-stable',
+    /** The app's version from app.json ("1.0.0"). */
+    version: Constants.expoConfig?.version ?? '1.0.0',
+    /** Public privacy policy page (also set in Play Console). */
+    privacyPolicyUrl: 'https://gist.github.com/extbeacon/ff89f3f21d71f284e60f7d65cacf056d',
   },
 } as const;

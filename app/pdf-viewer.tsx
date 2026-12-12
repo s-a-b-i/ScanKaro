@@ -14,6 +14,8 @@ import { localDocumentService } from '../services/local/library';
 import { goBackOr } from '../utils/navigation';
 import { baseName, getPdfPageCount, sharePdf } from '../utils/pdf';
 import { RenderedPage, renderPage } from '../utils/pdfRender';
+import { loadFormFields } from '../utils/pdfForm';
+import { File } from 'expo-file-system';
 
 /** In-app PDF viewer: renders pages on the device, one after another. */
 export default function PdfViewerScreen() {
@@ -29,6 +31,22 @@ export default function PdfViewerScreen() {
   const [pages, setPages] = useState<RenderedPage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Fillable PDFs get a "Fill form" button instead of "Edit".
+  const [fieldCount, setFieldCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const n = (await loadFormFields(await new File(uri).bytes())).length;
+        if (alive) setFieldCount(n);
+      } catch {
+        /* not readable as a form: keep the Edit button */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [uri]);
 
   useEffect(() => {
     if (!uri) return;
@@ -95,11 +113,11 @@ export default function PdfViewerScreen() {
             onPress={() => router.push({ pathname: '/pdf-editor', params: { uri, name: name ?? title, keptId: keptId ?? '' } })}
             hitSlop={6}
             accessibilityRole="button"
-            accessibilityLabel="Edit PDF"
+            accessibilityLabel={fieldCount ? 'Fill form' : 'Edit PDF'}
             className="mr-1 h-9 flex-row items-center rounded-full bg-primary px-3.5 active:opacity-85"
           >
-            <Icon name="edit" size={17} dim={false} className="text-on-primary" />
-            <Text className="ml-1 font-inter-semibold text-[13.5px] text-on-primary">Edit</Text>
+            <Icon name={fieldCount ? 'edit-note' : 'edit'} size={17} dim={false} className="text-on-primary" />
+            <Text className="ml-1 font-inter-semibold text-[13.5px] text-on-primary">{fieldCount ? 'Fill form' : 'Edit'}</Text>
           </Pressable>
           <Pressable
             onPress={() => void share()}
