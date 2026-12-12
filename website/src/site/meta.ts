@@ -24,7 +24,7 @@ export const SECTION_INFO: Record<Section, { name: string; short: string; blurb:
     name: 'Photo tools',
     short: 'Photos',
     blurb: 'Enhance, crop, resize and compress photos, remove backgrounds and make passport photos.',
-    featured: ['removeBackground', 'enhance', 'compressImage', 'idPhotoMaker'],
+    featured: ['removeBackground', 'restorePhoto', 'compressImage', 'idPhotoMaker'],
   },
   Music: {
     name: 'Music & audio',
@@ -35,20 +35,14 @@ export const SECTION_INFO: Record<Section, { name: string; short: string; blurb:
   Video: {
     name: 'Video tools',
     short: 'Video',
-    blurb: 'Trim, compress, rotate and join videos, make GIFs and pull out the sound.',
-    featured: ['trimVideo', 'compressVideo', 'videoToGif', 'videoToAudio'],
-  },
-  Download: {
-    name: 'Downloader',
-    short: 'Download',
-    blurb: 'Save videos and audio from YouTube, Instagram, TikTok, Facebook, X and more, in the quality you choose.',
-    featured: ['videoDownloader', 'audioOnly', 'pickTheQuality', 'downloadsList'],
+    blurb: 'Download videos from a link, then trim, compress, rotate or join them, make GIFs and pull out the sound.',
+    featured: ['videoDownloader', 'trimVideo', 'compressVideo', 'videoToAudio'],
   },
   Utilities: {
     name: 'Utilities',
     short: 'More',
     blurb: 'QR codes, business cards and a duplicate finder for your files.',
-    featured: ['createQr', 'cardMaker', 'qrHistory', 'duplicates'],
+    featured: ['createQr', 'cardMaker', 'duplicates'],
   },
 };
 
@@ -72,12 +66,12 @@ export const POPULAR_TABS: { key: string; label: string; tools: string[] }[] = [
   {
     key: 'photo',
     label: 'Photos',
-    tools: ['removeBackground', 'enhance', 'restorePhoto', 'crop', 'resize', 'compressImage', 'optimize', 'idPhotoMaker', 'watermarkImage', 'addText', 'colorPicker', 'rotateAndFlip'],
+    tools: ['removeBackground', 'restorePhoto', 'crop', 'resize', 'compressImage', 'idPhotoMaker', 'watermarkImage', 'addText', 'rotateAndFlip', 'toJpg', 'toPng', 'toWebp'],
   },
   {
     key: 'media',
     label: 'Video & audio',
-    tools: ['trimVideo', 'compressVideo', 'videoToGif', 'videoToAudio', 'joinVideos', 'changeSpeed', 'saveAsMp3', 'trimAudio', 'joinAudio', 'songPlayer', 'videoDownloader', 'audioOnly'],
+    tools: ['videoDownloader', 'trimVideo', 'compressVideo', 'videoToGif', 'videoToAudio', 'joinVideos', 'changeSpeed', 'rotateVideo', 'saveAsMp3', 'trimAudio', 'joinAudio', 'songPlayer'],
   },
   {
     key: 'scan',

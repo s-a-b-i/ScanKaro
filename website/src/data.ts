@@ -10,7 +10,7 @@ export const APP = {
   privacyPolicyUrl: 'https://gist.github.com/extbeacon/ff89f3f21d71f284e60f7d65cacf056d',
 };
 
-export type Section = 'Scan' | 'Document' | 'PDF' | 'Image' | 'Music' | 'Video' | 'Download' | 'Utilities';
+export type Section = 'Scan' | 'Document' | 'PDF' | 'Image' | 'Music' | 'Video' | 'Utilities';
 
 export type Tool = { key: string; label: string; desc: string; icon: string; section: Section; isNew?: boolean };
 
@@ -21,7 +21,6 @@ export const SECTIONS: { key: Section; title: string; icon: string; color: strin
   { key: 'Image', title: 'Photos', icon: 'image', color: '#16a34a' },
   { key: 'Music', title: 'Music', icon: 'music_note', color: '#0d9488' },
   { key: 'Video', title: 'Video', icon: 'movie', color: '#9333ea' },
-  { key: 'Download', title: 'Download', icon: 'download', color: '#0284c7' },
   { key: 'Utilities', title: 'Utilities', icon: 'widgets', color: '#7c3aed' },
 ];
 
@@ -32,7 +31,6 @@ export const TOOLS: Tool[] = [
   { key: 'book', label: 'Book', desc: 'Scan a book spread into two pages', icon: 'menu_book', section: 'Scan' },
   { key: 'whiteboard', label: 'Whiteboard', desc: 'Scan a whiteboard, glare and colour fixed', icon: 'developer_board', section: 'Scan' },
   { key: 'slides', label: 'Slides', desc: 'Capture screens and projected slides', icon: 'slideshow', section: 'Scan' },
-  { key: 'timestamp', label: 'Timestamp', desc: 'Scan with the date and time stamped on', icon: 'schedule', section: 'Scan' },
   { key: 'receipt', label: 'Receipt', desc: 'Scan long receipts and bills', icon: 'receipt_long', section: 'Scan' },
   { key: 'scanCard', label: 'Scan card', desc: 'Scan a business card into a contact', icon: 'contact_page', section: 'Scan' },
   { key: 'qrScanner', label: 'QR scanner', desc: 'Scan QR codes and barcodes', icon: 'qr_code_scanner', section: 'Scan' },
@@ -56,9 +54,6 @@ export const TOOLS: Tool[] = [
   { key: 'pdfToImages', label: 'PDF to images', desc: 'Save each page as an image', icon: 'collections', section: 'PDF' },
   { key: 'longImage', label: 'Long image', desc: 'Stitch all pages into one tall image', icon: 'view_day', section: 'PDF' },
   { key: 'searchablePdf', label: 'Searchable PDF', desc: 'Make the text in a scanned PDF searchable', icon: 'manage_search', section: 'PDF' },
-  { key: 'openPdf', label: 'Open PDF', desc: 'Read any PDF on your phone', icon: 'chrome_reader_mode', section: 'PDF' },
-  { key: 'importPdf', label: 'Import PDF', desc: 'Add a PDF to your documents', icon: 'upload_file', section: 'PDF' },
-  { key: 'editInfo', label: 'Edit info', desc: 'Change a PDF’s title and author', icon: 'edit_note', section: 'PDF' },
   { key: 'pdfDetails', label: 'PDF details', desc: 'See pages, sizes, dates and producer', icon: 'info', section: 'PDF' },
 
   // Documents
@@ -70,41 +65,31 @@ export const TOOLS: Tool[] = [
   { key: 'wordToPdf', label: 'Word to PDF', desc: 'Convert a .docx file to PDF', icon: 'description', section: 'Document' },
   { key: 'excelToPdf', label: 'Excel to PDF', desc: 'Convert a .xlsx spreadsheet to PDF', icon: 'table_chart', section: 'Document' },
   { key: 'pptToPdf', label: 'PPT to PDF', desc: 'Convert a .pptx presentation to PDF', icon: 'slideshow', section: 'Document' },
-  { key: 'importImages', label: 'Import images', desc: 'Make a document from photos in your gallery', icon: 'photo_library', section: 'Document' },
   { key: 'smartErase', label: 'Smart erase', desc: 'Remove marks and objects from a page', icon: 'ink_eraser', section: 'Document' },
   { key: 'erasePenMarks', label: 'Erase pen marks', desc: 'Remove handwriting from a printed page', icon: 'format_color_reset', section: 'Document' },
-  { key: 'print', label: 'Print', desc: 'Print a document', icon: 'print', section: 'Document' },
 
   // Photos
-  { key: 'enhance', label: 'Enhance', desc: 'Brighter, clearer, sharper photos', icon: 'tune', section: 'Image' },
   { key: 'restorePhoto', label: 'Restore photo', desc: 'Fix old, faded and yellowed photos', icon: 'history', section: 'Image' },
   { key: 'removeBackground', label: 'Remove background', desc: 'Cut out the subject of a photo', icon: 'content_cut', section: 'Image' },
   { key: 'crop', label: 'Crop', desc: 'Cut an image to a shape or ratio', icon: 'crop', section: 'Image' },
   { key: 'rotateAndFlip', label: 'Rotate & flip', desc: 'Turn or mirror images', icon: 'rotate_90_degrees_ccw', section: 'Image' },
   { key: 'resize', label: 'Resize', desc: 'Change image width and height', icon: 'photo_size_select_large', section: 'Image' },
   { key: 'compressImage', label: 'Compress image', desc: 'Make photos smaller in size', icon: 'compress', section: 'Image' },
-  { key: 'optimize', label: 'Optimize', desc: 'Best size for the quality, automatically', icon: 'speed', section: 'Image' },
   { key: 'watermarkImage', label: 'Watermark image', desc: 'Add a text watermark to photos', icon: 'branding_watermark', section: 'Image' },
   { key: 'addText', label: 'Add text', desc: 'Write text on an image', icon: 'text_fields', section: 'Image' },
-  { key: 'colorPicker', label: 'Color picker', desc: 'Get the colour of any point in a photo', icon: 'colorize', section: 'Image' },
   { key: 'idPhotoMaker', label: 'ID photo maker', desc: 'Passport and visa photos with a plain background, ready to print', icon: 'portrait', section: 'Image' },
   { key: 'toJpg', label: 'To JPG', desc: 'Convert images to JPG', icon: 'image', section: 'Image' },
   { key: 'toPng', label: 'To PNG', desc: 'Convert images to PNG', icon: 'image', section: 'Image' },
   { key: 'toWebp', label: 'To WebP', desc: 'Convert images to WebP, small and sharp', icon: 'image', section: 'Image' },
-  { key: 'pngToJpg', label: 'PNG to JPG', desc: 'Convert PNG images to JPG', icon: 'swap_horiz', section: 'Image' },
-  { key: 'jpgToPng', label: 'JPG to PNG', desc: 'Convert JPG images to PNG', icon: 'swap_horiz', section: 'Image' },
 
   // Music
   { key: 'songPlayer', label: 'Song player', desc: 'Play your songs with a queue, repeat and skip', icon: 'play_circle', section: 'Music' },
-  { key: 'findSongs', label: 'Find songs', desc: 'Search for a song or artist and listen', icon: 'queue_music', section: 'Music' },
   { key: 'saveAsMp3', label: 'Save as MP3', desc: 'Keep a song on your phone to play offline', icon: 'library_music', section: 'Music' },
   { key: 'trimAudio', label: 'Trim audio', desc: 'Cut a song or recording to the part you want', icon: 'content_cut', section: 'Music' },
   { key: 'joinAudio', label: 'Join audio', desc: 'Put several audio files into one', icon: 'merge', section: 'Music' },
   { key: 'audioSpeed', label: 'Audio speed', desc: 'Play audio faster or slower and save it', icon: 'speed', section: 'Music' },
-  { key: 'audioDetails', label: 'Audio details', desc: 'See length, format and quality', icon: 'info', section: 'Music' },
 
   // Video
-  { key: 'videoPlayer', label: 'Video player', desc: 'Watch the videos on your phone', icon: 'smart_display', section: 'Video' },
   { key: 'videoToAudio', label: 'Video to audio', desc: 'Save the sound of a video as M4A', icon: 'audio_file', section: 'Video' },
   { key: 'compressVideo', label: 'Compress video', desc: 'Make a video smaller to send', icon: 'compress', section: 'Video' },
   { key: 'trimVideo', label: 'Trim video', desc: 'Keep only the part you want', icon: 'content_cut', section: 'Video' },
@@ -116,18 +101,12 @@ export const TOOLS: Tool[] = [
   { key: 'changeResolution', label: 'Change resolution', desc: 'Save a video at 1080p, 720p or smaller', icon: 'hd', section: 'Video' },
   { key: 'videoThumbnail', label: 'Video thumbnail', desc: 'Save any frame as a picture', icon: 'photo_camera', section: 'Video' },
 
-  // Download
-  { key: 'videoDownloader', label: 'Video downloader', desc: 'Paste a link and save the video', icon: 'download', section: 'Download' },
-  { key: 'pickTheQuality', label: 'Pick the quality', desc: 'From 144p up to 4K, with the size shown first', icon: 'high_quality', section: 'Download' },
-  { key: 'audioOnly', label: 'Audio only', desc: 'Save just the sound from a link', icon: 'music_note', section: 'Download' },
-  { key: 'shareToDownload', label: 'Share to download', desc: 'Tap Share in another app and pick DoItAll', icon: 'share', section: 'Download' },
-  { key: 'downloadsList', label: 'Downloads list', desc: 'Play, share or delete what you saved', icon: 'download_done', section: 'Download' },
+  { key: 'videoDownloader', label: 'Video downloader', desc: 'Paste a link and save the video', icon: 'download', section: 'Video' },
 
 
   // Utilities
   { key: 'cardMaker', label: 'Card maker', desc: 'Design a business card', icon: 'badge', section: 'Utilities' },
   { key: 'createQr', label: 'Create QR', desc: 'Make a QR code for a link, Wi-Fi or text', icon: 'qr_code_2', section: 'Utilities' },
-  { key: 'qrHistory', label: 'QR history', desc: 'Codes you scanned before', icon: 'history', section: 'Utilities' },
   { key: 'duplicates', label: 'Duplicates', desc: 'Find documents scanned twice', icon: 'filter_none', section: 'Utilities' },
 ];
 
@@ -151,10 +130,10 @@ export const FAQ: { q: string; a: string }[] = [
 
 /** Tools offered under "Open with" in Files, by file kind (store.ts FileKind). */
 export const OPEN_WITH: Record<string, string[]> = {
-  pdf: ['openPdf', 'editPdf', 'sign', 'mergePdfs', 'splitPdf', 'extractPages', 'organizePages', 'rotatePdf', 'compressPdf', 'pageNumbers', 'watermarkPdf', 'pageSize', 'lockPdf', 'unlockPdf', 'pdfToImages', 'longImage', 'searchablePdf', 'extractText', 'translateDoc', 'toWord', 'toExcel', 'toPpt', 'erasePenMarks', 'print', 'editInfo', 'pdfDetails'],
-  image: ['enhance', 'crop', 'rotateAndFlip', 'resize', 'compressImage', 'optimize', 'removeBackground', 'restorePhoto', 'imagesToPdf', 'extractText', 'translatePhoto', 'qrScanner', 'watermarkImage', 'addText', 'colorPicker', 'idPhotoMaker', 'smartErase', 'erasePenMarks', 'sign', 'toJpg', 'toPng', 'toWebp', 'print'],
-  audio: ['songPlayer', 'trimAudio', 'joinAudio', 'audioSpeed', 'saveAsMp3', 'audioDetails'],
-  video: ['videoPlayer', 'trimVideo', 'cutOutAPart', 'compressVideo', 'videoToAudio', 'saveAsMp3', 'videoToGif', 'rotateVideo', 'changeSpeed', 'changeResolution', 'videoThumbnail', 'joinVideos'],
+  pdf: ['editPdf', 'sign', 'mergePdfs', 'splitPdf', 'extractPages', 'organizePages', 'rotatePdf', 'compressPdf', 'pageNumbers', 'watermarkPdf', 'pageSize', 'lockPdf', 'unlockPdf', 'pdfToImages', 'longImage', 'searchablePdf', 'extractText', 'translateDoc', 'toWord', 'toExcel', 'toPpt', 'erasePenMarks', 'pdfDetails'],
+  image: ['crop', 'rotateAndFlip', 'resize', 'compressImage', 'removeBackground', 'restorePhoto', 'imagesToPdf', 'extractText', 'translatePhoto', 'qrScanner', 'watermarkImage', 'addText', 'idPhotoMaker', 'smartErase', 'erasePenMarks', 'sign', 'toJpg', 'toPng', 'toWebp'],
+  audio: ['songPlayer', 'trimAudio', 'joinAudio', 'audioSpeed', 'saveAsMp3'],
+  video: ['trimVideo', 'cutOutAPart', 'compressVideo', 'videoToAudio', 'saveAsMp3', 'videoToGif', 'rotateVideo', 'changeSpeed', 'changeResolution', 'videoThumbnail', 'joinVideos'],
   doc: ['wordToPdf', 'excelToPdf', 'pptToPdf'],
   other: [],
 };

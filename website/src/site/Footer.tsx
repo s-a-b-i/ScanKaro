@@ -2,7 +2,7 @@ import { APP, toolsIn, type Section } from '../data';
 import { Icon } from '../lib/ui';
 import { SECTION_INFO } from './meta';
 
-const COLS: Section[][] = [['PDF'], ['Scan', 'Utilities'], ['Document', 'Download'], ['Image'], ['Video', 'Music']];
+const COLS: Section[][] = [['PDF'], ['Scan', 'Utilities'], ['Document'], ['Image'], ['Video', 'Music']];
 
 export default function Footer() {
   return (
