@@ -171,11 +171,8 @@ export default function PdfDetails({ tool: _tool }: ToolProps) {
           </Panel>
           {file.id ? (
             <div className="pdf-row">
-              <Button kind="ghost" icon="edit_note" onClick={() => openTool('editInfo', [file.id!])}>
-                Edit info
-              </Button>
-              <Button kind="ghost" icon="chrome_reader_mode" onClick={() => openTool('openPdf', [file.id!])}>
-                Open
+              <Button kind="ghost" icon="edit_document" onClick={() => openTool('editPdf', [file.id!])}>
+                Edit PDF
               </Button>
             </div>
           ) : null}
