@@ -2,6 +2,7 @@ import { Component, Suspense, useEffect, type ReactNode } from 'react';
 import { sectionOf, toolByKey, toolsIn } from '../data';
 import { TOOL_COMPONENTS } from '../tools/registry';
 import { Icon } from '../lib/ui';
+import { BrandLoader, ToolSkeleton } from '../lib/loaders';
 import { SECTION_INFO } from './meta';
 import { ToolGrid } from './shared';
 
@@ -78,8 +79,11 @@ export default function ToolPage({ toolKey }: { toolKey: string }) {
             <Boundary resetKey={toolKey}>
               <Suspense
                 fallback={
-                  <div className="busy">
-                    <span className="spinner" /> Loading the tool…
+                  <div style={{ position: 'relative' }}>
+                    <ToolSkeleton />
+                    <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
+                      <BrandLoader size={44} label="Loading the tool…" />
+                    </div>
                   </div>
                 }
               >

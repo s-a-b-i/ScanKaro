@@ -18,6 +18,8 @@ import {
 } from '../lib/store';
 import { Button, Icon, Modal, toast } from '../lib/ui';
 import { FileRow, useFiles } from './shared';
+import { BrandLoader, SkeletonRows } from '../lib/loaders';
+import { PdfPages } from '../lib/preview';
 
 const FILTERS = [
   { key: 'all', label: 'All', icon: 'folder' },
@@ -246,7 +248,9 @@ export default function Files() {
         </div>
       ) : null}
 
-      {files === null ? null : shown.length ? (
+      {files === null ? (
+        <SkeletonRows count={6} />
+      ) : shown.length ? (
         <div className="frows">
           {shown.map((f) => (
             <FileRow
@@ -414,12 +418,14 @@ function OpenWith({ file }: { file: StoredFile }) {
 
 function Preview({ file, onClose, onMenu }: { file: StoredFile; onClose: () => void; onMenu: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [blob, setBlob] = useState<Blob | null>(null);
   const [text, setText] = useState<string | null>(null);
   useEffect(() => {
     let u = '';
     void getBlob(file.id).then(async (b) => {
       u = URL.createObjectURL(b);
       setUrl(u);
+      setBlob(b);
       if (b.type.startsWith('text/') || /\.(txt|csv|vcf|json|md)$/i.test(file.name)) setText(await b.text());
     });
     return () => {
@@ -447,11 +453,11 @@ function Preview({ file, onClose, onMenu }: { file: StoredFile; onClose: () => v
         <div className="modal-body">
           <div className="preview">
             {!url ? (
-              <p className="muted">Loading…</p>
+              <div className="page-loader"><BrandLoader size={40} /></div>
             ) : file.kind === 'image' ? (
               <img src={url} alt={file.name} />
             ) : file.kind === 'pdf' ? (
-              <iframe src={url} title={file.name} />
+              blob ? <PdfPages blob={blob} /> : null
             ) : file.kind === 'audio' ? (
               <audio src={url} controls autoPlay />
             ) : file.kind === 'video' ? (
