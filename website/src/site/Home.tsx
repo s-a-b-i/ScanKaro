@@ -5,6 +5,7 @@ import { resolvedTheme } from '../lib/theme';
 import { Icon } from '../lib/ui';
 import { POPULAR_TABS, SECTION_INFO } from './meta';
 import { CatIcon, ToolGrid } from './shared';
+import HeroDrop from './HeroDrop';
 
 /** Tool search with suggestions; Enter opens the highlighted tool. */
 export function Finder({ placeholder = 'Search 87 tools, like “merge PDF” or “video to MP3”' }: { placeholder?: string }) {
@@ -103,20 +104,23 @@ export default function Home() {
     <>
       <section className="band">
         <div className="wrap hero">
-          <h1>Every file tool you need, in one place</h1>
-          <p className="hero-sub">
-            Edit and convert PDFs, scan documents, fix photos, trim videos and save audio. It all runs in your browser, so your files stay on your
-            device.
-          </p>
-          <Finder />
-          <nav className="catlinks" aria-label="Categories">
-            {SECTIONS.map((s) => (
-              <a key={s.key} href={`#/tools/${s.key}`}>
-                <CatIcon section={s.key} />
-                {SECTION_INFO[s.key].name}
-              </a>
-            ))}
-          </nav>
+          <div className="hero-copy">
+            <h1>Every file tool you need, in one place</h1>
+            <p className="hero-sub">
+              Edit and convert PDFs, scan documents, fix photos, trim videos and save audio. It all runs in your browser, so your files stay on your
+              device.
+            </p>
+            <Finder />
+            <nav className="catlinks" aria-label="Categories">
+              {SECTIONS.map((s) => (
+                <a key={s.key} href={`#/tools/${s.key}`}>
+                  <CatIcon section={s.key} />
+                  {SECTION_INFO[s.key].name}
+                </a>
+              ))}
+            </nav>
+          </div>
+          <HeroDrop />
         </div>
       </section>
 

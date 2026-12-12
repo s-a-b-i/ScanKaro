@@ -112,11 +112,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ------------------------------------------------------------------ page heads (hero, category, tool) */
 .band { border-bottom: 1px solid var(--border); }
-.hero { min-height: calc(100svh - 65px); display: flex; flex-direction: column; justify-content: center; padding: 64px 0; text-align: center; }
-.hero h1 { font-size: clamp(2.3rem, 5vw, 3.9rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.06; max-width: 16ch; margin: 0 auto; text-wrap: balance; }
-.hero-sub { font-size: 1.12rem; color: var(--muted); max-width: 36em; margin: 18px auto 32px; }
+.hero { min-height: calc(100svh - 65px); display: grid; grid-template-columns: 1.05fr 0.95fr; align-items: center; gap: 64px; padding: 56px 0; }
+.hero-copy { text-align: left; }
+.hero h1 { font-size: clamp(2.3rem, 4.6vw, 3.9rem); font-weight: 800; letter-spacing: -0.04em; line-height: 1.06; max-width: 15ch; text-wrap: balance; }
+.hero-sub { font-size: 1.12rem; color: var(--muted); max-width: 32em; margin: 18px 0 30px; }
 
-.finder { position: relative; width: 100%; max-width: 640px; margin: 0 auto; text-align: left; }
+.finder { position: relative; width: 100%; max-width: 560px; text-align: left; }
 .finder-box { display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 7px 0 18px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: var(--shadow); }
 .finder-box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
 .finder-box > .ms { color: var(--muted); font-size: 1.35rem; }
@@ -127,7 +128,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .finder-list a.on, .finder-list a:hover { background: var(--bg-alt); }
 .finder-list small { color: var(--muted); margin-left: auto; font-weight: 500; }
 
-.catlinks { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 22px; margin-top: 28px; }
+.catlinks { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 26px; max-width: 560px; }
 .catlinks a { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-weight: 600; font-size: 0.93rem; padding: 4px 0; }
 .catlinks a:hover { color: var(--text); }
 .catlinks .ms { font-size: 1.15rem; }
@@ -238,3 +239,31 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .finder-box .btn { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* ---- hero drop area ---- */
+.hdrop { min-height: 440px; border: 2px dashed var(--border-strong); border-radius: 18px; background: var(--bg-alt); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 36px 28px; text-align: center; transition: border-color 0.15s, background 0.15s; }
+.hdrop.over { border-color: var(--primary); background: var(--primary-soft); }
+.hdrop .btn { margin-top: 14px; }
+.hdrop-title { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.02em; }
+.hdrop-types { color: var(--muted); font-size: 0.83rem; margin-top: 6px; }
+.hdrop-stack { position: relative; width: 150px; height: 110px; margin-bottom: 14px; }
+.hdrop-doc { position: absolute; top: 10px; width: 68px; height: 86px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 2px 0 var(--border-strong), 0 8px 18px rgb(17 24 39 / 0.08); display: grid; place-items: center; font-size: 1.5rem; }
+.hdrop-doc.d1 { left: 0; transform: rotate(-8deg); color: #e11d48; }
+.hdrop-doc.d2 { left: 41px; top: 0; z-index: 1; color: #16a34a; }
+.hdrop-doc.d3 { right: 0; transform: rotate(8deg); color: #9333ea; }
+.hdrop.over .hdrop-doc.d2 { transform: translateY(-6px); }
+.hdrop.picked { align-items: stretch; justify-content: flex-start; text-align: left; border-style: solid; border-color: var(--border); background: var(--surface); }
+.hdrop-file { display: flex; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.hdrop-file > div { flex: 1; display: grid; }
+.hdrop-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hdrop-ask { font-weight: 700; margin: 16px 0 6px; }
+.hdrop-tools { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+.hdrop-tool { display: flex; align-items: center; gap: 10px; padding: 13px 14px; border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); text-align: left; font-weight: 600; font-size: 0.93rem; color: var(--text); }
+.hdrop-tool:hover:not(:disabled) { background: var(--bg-alt); }
+.hdrop-ticon { color: var(--primary); }
+.hdrop-more { margin-top: 14px; font-weight: 700; font-size: 0.9rem; color: var(--primary); }
+@media (max-width: 960px) {
+  .hero { grid-template-columns: 1fr; gap: 36px; min-height: 0; padding: 48px 0 56px; }
+  .hdrop { min-height: 320px; }
+}
+@media (max-width: 480px) { .hdrop-tools { grid-template-columns: 1fr; } }
