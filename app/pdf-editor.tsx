@@ -10,7 +10,7 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, BackHandler, Image, LayoutChangeEvent, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, BackHandler, FlatList, Image, LayoutChangeEvent, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Ellipse, Line, Path, Rect } from 'react-native-svg';
@@ -25,11 +25,13 @@ import { useTheme } from '../constants/theme';
 import { goBackOr } from '../utils/navigation';
 import { EditItem, loadPdfPages, newId, PageModel, Pt, saveEditedPdf, shownSize, unsupportedText } from '../utils/pdfEdit';
 import { renderPage } from '../utils/pdfRender';
+import { isRtlText, loadFormFields, type FieldValue, type FormField } from '../utils/pdfForm';
+import { renderFieldPng } from '../utils/pdfFormRender';
 import { keepFile, listKept, shareFile } from '../utils/toolFiles';
 import { listSignatures, SavedSignature } from '../services/signatures';
 import { File } from 'expo-file-system';
 
-type Mode = 'select' | 'text' | 'pen' | 'highlight' | 'rect' | 'ellipse' | 'line' | 'whiteout';
+type Mode = 'form' | 'select' | 'text' | 'pen' | 'highlight' | 'rect' | 'ellipse' | 'line' | 'whiteout';
 
 const COLORS = ['#111111', '#2563eb', '#e11d48', '#16a34a', '#f59e0b', '#ffffff'];
 const HIGHLIGHTS = ['#fde047', '#86efac', '#93c5fd', '#f9a8d4'];
@@ -47,7 +49,10 @@ const TOOLS: { mode: Mode | 'sign' | 'image'; label: string; icon: React.Compone
   { mode: 'image', label: 'Picture', icon: 'add-photo-alternate' },
 ];
 
+const FORM_TOOL = { mode: 'form' as const, label: 'Fill form', icon: 'edit-note' as const };
+
 const HINT: Partial<Record<Mode, string>> = {
+  form: 'Tap a box to fill it',
   select: 'Tap something you added to move, resize or delete it',
   text: 'Tap where the text should go',
   pen: 'Draw with your finger',
@@ -117,7 +122,14 @@ export default function PdfEditorScreen() {
   const [saving, setSaving] = useState(false);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const measured = useRef(new Map<string, { w: number; h: number }>());
-  const dirty = undo.length > 0;
+  // Fillable form (AcroForm): its fields, the values typed so far, and the values last saved.
+  const [fields, setFields] = useState<FormField[]>([]);
+  const [fills, setFills] = useState<Record<string, FieldValue>>({});
+  const [savedFills, setSavedFills] = useState<Record<string, FieldValue>>({});
+  const [activeField, setActiveField] = useState<string | null>(null);
+  const [fieldList, setFieldList] = useState(false);
+  const fillsChanged = fields.some((f) => fills[f.name] !== savedFills[f.name]);
+  const dirty = undo.length > 0 || fillsChanged;
 
   // Open: page sizes, then render each page in the background.
   useEffect(() => {
@@ -127,6 +139,16 @@ export default function PdfEditorScreen() {
         const list = await loadPdfPages(uri);
         if (!alive) return;
         setPages(list);
+        const form = await loadFormFields(await new File(uri).bytes());
+        if (!alive) return;
+        if (form.length) {
+          const init = Object.fromEntries(form.map((f) => [f.name, f.value]));
+          setFields(form);
+          setFills(init);
+          setSavedFills(init);
+          setMode('form');
+          toast.show(`This PDF has ${form.length} fields to fill`);
+        }
         for (let i = 0; i < list.length; i++) {
           const r = await renderPage(uri, i, 1400, 85).catch(() => null);
           if (!alive) return;
@@ -219,6 +241,7 @@ export default function PdfEditorScreen() {
   };
 
   const onBegin = (x: number, y: number) => {
+    if (mode === 'form') return;
     const p = frac(x, y);
     if (mode === 'select') {
       const hit = hitTest(p);
@@ -237,6 +260,7 @@ export default function PdfEditorScreen() {
     }
   };
   const onMove = (x: number, y: number) => {
+    if (mode === 'form') return;
     const d = drag.current;
     if (!d) return;
     const p = frac(x, y);
@@ -278,6 +302,10 @@ export default function PdfEditorScreen() {
   };
   const onTap = (x: number, y: number) => {
     const p = frac(x, y);
+    if (mode === 'form') {
+      setActiveField(fieldAt(p));
+      return;
+    }
     if (mode === 'text') {
       setTextAt({ x: p.x, y: p.y });
       return;
@@ -300,7 +328,31 @@ export default function PdfEditorScreen() {
       .onEnd((e) => onTap(e.x, e.y));
     return Gesture.Exclusive(pan, tap);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, pages, current, pw, ph, color, hl]);
+  }, [mode, pages, current, pw, ph, color, hl, fields]);
+
+  // ---- Form fields -----------------------------------------------------------------------
+
+  const pageFields = page && page.source !== null && page.userRotation === 0 ? fields.filter((f) => f.page === page.source) : [];
+  const fieldAt = (p: Pt): string | null => {
+    const pad = 0.004;
+    const hit = pageFields.find((f) => p.x >= f.box.x - pad && p.x <= f.box.x + f.box.w + pad && p.y >= f.box.y - pad && p.y <= f.box.y + f.box.h + pad && !f.readOnly);
+    return hit?.name ?? null;
+  };
+  const active = fields.find((f) => f.name === activeField) ?? null;
+  const editable = fields.filter((f) => !f.readOnly);
+  const goField = (name: string) => {
+    const f = fields.find((x) => x.name === name);
+    if (!f || !pages) return;
+    const i = pages.findIndex((p) => p.source === f.page);
+    if (i >= 0 && i !== current) setCurrent(i);
+    setActiveField(name);
+  };
+  const stepField = (dir: 1 | -1) => {
+    const i = editable.findIndex((f) => f.name === activeField);
+    const next = editable[(i + dir + editable.length) % editable.length];
+    if (next) goField(next.name);
+  };
+  const setFill = (name: string, v: FieldValue) => setFills((m) => ({ ...m, [name]: v }));
 
   // ---- Tools ---------------------------------------------------------------------------
 
@@ -320,8 +372,9 @@ export default function PdfEditorScreen() {
       () => toast.show('Could not load the signature'),
     );
   };
-  const pickTool = async (t: (typeof TOOLS)[number]['mode']) => {
+  const pickTool = async (t: (typeof TOOLS)[number]['mode'] | 'form') => {
     setSelected(null);
+    setActiveField(null);
     if (t === 'sign') {
       if (listSignatures().length) setSignMenu(true);
       else setSignPad(true);
@@ -386,10 +439,11 @@ export default function PdfEditorScreen() {
     if (!pages) return;
     setSaving(true);
     try {
-      const out = await saveEditedPdf(uri, pages, baseName);
-      const kept = await keepFile(out.uri, `${baseName} (edited).pdf`, { source: 'tool', origin: 'pdfEdit', move: true });
+      const out = await saveEditedPdf(uri, pages, baseName, fields.length ? { fills, render: renderFieldPng } : undefined);
+      const kept = await keepFile(out.uri, `${baseName} (${fields.length ? 'filled' : 'edited'}).pdf`, { source: 'tool', origin: 'pdfEdit', move: true });
       setUndo([]);
       setRedo([]);
+      setSavedFills(fills);
       Alert.alert('PDF saved', `"${kept.name}" is in Files.`, [
         { text: 'Done', style: 'cancel' },
         { text: 'Share', onPress: () => void shareFile(kept.uri, kept.name, 'application/pdf') },
@@ -405,13 +459,14 @@ export default function PdfEditorScreen() {
     if (!pages || !keptId) return;
     setSaving(true);
     try {
-      const out = await saveEditedPdf(uri, pages, baseName);
+      const out = await saveEditedPdf(uri, pages, baseName, fields.length ? { fills, render: renderFieldPng } : undefined);
       const target = new File(uri);
       target.write(await out.bytes());
       out.delete();
       await listKept();
       setUndo([]);
       setRedo([]);
+      setSavedFills(fills);
       toast.show('Original PDF updated');
     } catch (e) {
       Alert.alert('Could not save the PDF', e instanceof Error ? e.message : 'Please try again.');
@@ -565,6 +620,51 @@ export default function PdfEditorScreen() {
                     );
                   })()
                 : null}
+
+              {/* Form fields */}
+              {mode === 'form'
+                ? pageFields.map((f) => {
+                    const on = f.name === activeField;
+                    const v = fills[f.name];
+                    const hBox = f.box.h * ph;
+                    return (
+                      <View
+                        key={f.name}
+                        pointerEvents="none"
+                        style={{
+                          position: 'absolute',
+                          left: f.box.x * pw,
+                          top: f.box.y * ph,
+                          width: f.box.w * pw,
+                          height: hBox,
+                          borderWidth: on ? 2 : 1,
+                          borderColor: on ? '#2563eb' : 'rgba(37,99,235,0.45)',
+                          backgroundColor: on ? 'rgba(37,99,235,0.14)' : f.readOnly ? 'transparent' : 'rgba(37,99,235,0.06)',
+                          justifyContent: 'center',
+                          paddingHorizontal: 2,
+                        }}
+                      >
+                        {f.kind === 'check' ? (
+                          v ? <Icon name="check" size={Math.max(8, hBox * 0.8)} dim={false} className="text-[#111111]" /> : null
+                        ) : v ? (
+                          <Text
+                            numberOfLines={f.multiline ? 2 : 1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.5}
+                            style={{
+                              fontSize: Math.max(6, Math.min(14, hBox * (f.multiline ? 0.42 : 0.62))),
+                              color: '#111111',
+                              textAlign: f.align === 1 ? 'center' : f.align === 2 || isRtlText(String(v)) ? 'right' : 'left',
+                              writingDirection: isRtlText(String(v)) ? 'rtl' : 'ltr',
+                            }}
+                          >
+                            {String(v)}
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })
+                : null}
             </View>
           </GestureDetector>
         )}
@@ -572,7 +672,20 @@ export default function PdfEditorScreen() {
 
       {/* Bottom: hint or selection actions, options, tools, pages */}
       <View className="bg-background" style={{ paddingBottom: insets.bottom + 6 }}>
-        {sel ? (
+        {mode === 'form' ? (
+          <FormBar
+            field={active}
+            value={active ? fills[active.name] : ''}
+            count={editable.length}
+            index={active ? editable.findIndex((f) => f.name === active.name) : -1}
+            onChange={(v) => active && setFill(active.name, v)}
+            onPrev={() => stepField(-1)}
+            onNext={() => stepField(1)}
+            onDone={() => setActiveField(null)}
+            onStart={() => editable[0] && goField(editable[0].name)}
+            onList={() => setFieldList(true)}
+          />
+        ) : sel ? (
           <View className="flex-row items-center justify-between border-b border-outline-variant px-3 py-2">
             <Text className="font-inter-semibold text-[13px] text-on-surface-variant">
               {sel.kind === 'text' ? 'Text' : sel.kind === 'image' ? 'Picture' : sel.kind === 'ink' ? 'Drawing' : 'Shape'} selected
@@ -599,7 +712,7 @@ export default function PdfEditorScreen() {
         )}
 
         {/* Colours */}
-        <View className="flex-row items-center justify-center px-3 pt-2" style={{ gap: 10 }}>
+        <View className="flex-row items-center justify-center px-3 pt-2" style={{ gap: 10, display: mode === 'form' ? 'none' : 'flex' }}>
           {(mode === 'highlight' ? HIGHLIGHTS : COLORS).map((c) => {
             const on = mode === 'highlight' ? hl === c : color === c;
             return (
@@ -623,7 +736,7 @@ export default function PdfEditorScreen() {
 
         {/* Tools */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 8, paddingTop: 8, gap: 2 }}>
-          {TOOLS.map((t) => {
+          {(fields.length ? [FORM_TOOL, ...TOOLS] : TOOLS).map((t) => {
             const on = t.mode === mode;
             return (
               <Pressable key={t.mode} onPress={() => void pickTool(t.mode)} accessibilityRole="button" accessibilityState={{ selected: on }} className="w-[68px] items-center rounded-xl py-1.5 active:opacity-70" style={{ backgroundColor: on ? 'rgba(37,99,235,0.12)' : undefined }}>
@@ -672,6 +785,36 @@ export default function PdfEditorScreen() {
         ) : null}
       </View>
 
+      <Modal visible={fieldList} animationType="slide" onRequestClose={() => setFieldList(false)}>
+        <View className="flex-1 bg-background" style={{ paddingTop: insets.top }}>
+          <View className="h-14 flex-row items-center border-b border-outline-variant px-2">
+            <Pressable onPress={() => setFieldList(false)} accessibilityRole="button" accessibilityLabel="Close" hitSlop={6} className="h-11 w-11 items-center justify-center rounded-full active:bg-surface-container">
+              <Icon name="close" size={22} className="text-on-surface" />
+            </Pressable>
+            <View className="flex-1 px-1">
+              <Text className="font-inter-semibold text-[15.5px] text-on-surface">All fields</Text>
+              <Text className="font-inter text-[12px] text-on-surface-variant">{editable.length} fields, in the form's order</Text>
+            </View>
+            <Pressable onPress={() => setFieldList(false)} accessibilityRole="button" className="mr-1 h-10 justify-center rounded-full bg-primary px-4 active:opacity-85">
+              <Text className="font-inter-semibold text-[14px] text-on-primary">Done</Text>
+            </Pressable>
+          </View>
+          <FlatList
+            data={editable}
+            keyExtractor={(f) => f.name}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ padding: 14, paddingBottom: insets.bottom + 40 }}
+            initialNumToRender={20}
+            renderItem={({ item: f }) => (
+              <View className="mb-3">
+                <Text className="mb-1 font-inter-semibold text-[12.5px] text-on-surface-variant">{f.label}</Text>
+                <FieldInput field={f} value={fills[f.name]} onChange={(v) => setFill(f.name, v)} />
+              </View>
+            )}
+          />
+        </View>
+      </Modal>
+
       <TextPrompt
         visible={!!textAt}
         title={textAt?.editId ? 'Edit text' : 'Add text'}
@@ -712,5 +855,99 @@ function SmallBtn({ icon, label, onPress, danger }: { icon: React.ComponentProps
       <Icon name={icon} size={17} dim={false} className={danger ? 'text-error' : 'text-on-surface'} />
       <Text className={`ml-1 font-inter-semibold text-[12.5px] ${danger ? 'text-error' : 'text-on-surface'}`}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** Typing area for one form field: text (Urdu-aware), a check box, or a choice list. */
+function FieldInput({ field, value, onChange, autoFocus, onSubmit }: { field: FormField; value: FieldValue | undefined; onChange: (v: FieldValue) => void; autoFocus?: boolean; onSubmit?: () => void }) {
+  if (field.kind === 'check') {
+    const on = !!value;
+    return (
+      <Pressable onPress={() => onChange(!on)} accessibilityRole="checkbox" accessibilityState={{ checked: on }} className="h-11 flex-row items-center rounded-xl bg-surface-container px-3 active:opacity-80">
+        <Icon name={on ? 'check-box' : 'check-box-outline-blank'} size={22} dim={false} className={on ? 'text-primary' : 'text-on-surface-variant'} />
+        <Text className="ml-2 font-inter-medium text-[14px] text-on-surface">{on ? 'Checked' : 'Not checked'}</Text>
+      </Pressable>
+    );
+  }
+  if (field.kind === 'choice' && field.options?.length) {
+    return (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {field.options.map((o) => {
+          const on = value === o;
+          return (
+            <Pressable key={o} onPress={() => onChange(on ? '' : o)} className="h-10 justify-center rounded-full px-4" style={{ backgroundColor: on ? '#2563eb' : 'rgba(127,127,127,0.14)' }}>
+              <Text className="font-inter-semibold text-[13.5px]" style={{ color: on ? '#ffffff' : undefined }}>{o}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    );
+  }
+  const text = typeof value === 'string' ? value : '';
+  const rtl = isRtlText(text);
+  return (
+    <TextInput
+      value={text}
+      onChangeText={onChange}
+      autoFocus={autoFocus}
+      multiline={field.multiline}
+      maxLength={field.maxLength}
+      returnKeyType={field.multiline ? 'default' : 'next'}
+      blurOnSubmit={!field.multiline ? false : undefined}
+      onSubmitEditing={field.multiline ? undefined : onSubmit}
+      placeholder={field.label}
+      placeholderTextColor="#9aa3af"
+      className="rounded-xl bg-surface-container px-3 font-inter text-[15px] text-on-surface"
+      style={{ minHeight: 44, maxHeight: 110, paddingVertical: 10, textAlign: rtl ? 'right' : 'left', writingDirection: rtl ? 'rtl' : 'ltr' }}
+    />
+  );
+}
+
+/** The bar under the page while filling a form: the chosen field's label, its input, and Previous/Next. */
+function FormBar(p: {
+  field: FormField | null;
+  value: FieldValue | undefined;
+  count: number;
+  index: number;
+  onChange: (v: FieldValue) => void;
+  onPrev: () => void;
+  onNext: () => void;
+  onDone: () => void;
+  onStart: () => void;
+  onList: () => void;
+}) {
+  if (!p.field) {
+    return (
+      <View className="flex-row items-center justify-between border-b border-outline-variant px-3 py-2">
+        <Text className="flex-1 font-inter text-[12.5px] text-on-surface-variant" numberOfLines={1}>
+          Tap a blue box to fill it, or start from the first field
+        </Text>
+        <View className="flex-row" style={{ gap: 6 }}>
+          <SmallBtn icon="list" label="All fields" onPress={p.onList} />
+          <SmallBtn icon="play-arrow" label="Start" onPress={p.onStart} />
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View className="border-b border-outline-variant px-3 pb-2 pt-2">
+      <View className="mb-1.5 flex-row items-center">
+        <Text className="flex-1 font-inter-semibold text-[13px] text-on-surface" numberOfLines={1}>
+          {p.field.label}
+        </Text>
+        <Text className="font-inter text-[12px] text-on-surface-variant">
+          {p.index + 1} of {p.count}
+        </Text>
+      </View>
+      <FieldInput key={p.field.name} field={p.field} value={p.value} onChange={p.onChange} autoFocus={p.field.kind === 'text'} onSubmit={p.onNext} />
+      <View className="mt-2 flex-row items-center justify-between">
+        <SmallBtn icon="list" label="All fields" onPress={p.onList} />
+        <View className="flex-row" style={{ gap: 6 }}>
+          <SmallBtn icon="chevron-left" label="Previous" onPress={p.onPrev} />
+          <SmallBtn icon="chevron-right" label="Next" onPress={p.onNext} />
+          <SmallBtn icon="check" label="Done" onPress={p.onDone} />
+        </View>
+      </View>
+    </View>
   );
 }

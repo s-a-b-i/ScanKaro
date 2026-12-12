@@ -45,7 +45,7 @@ function getGoogleRedirectUri(iosClientId?: string, androidClientId?: string) {
     }
   }
 
-  return makeRedirectUri({ scheme: 'scankaro', path: 'oauth' });
+  return makeRedirectUri({ scheme: 'doitall', path: 'oauth' });
 }
 
 function extractGoogleTokens(response: NonNullable<ReturnType<typeof Google.useIdTokenAuthRequest>[1]>) {

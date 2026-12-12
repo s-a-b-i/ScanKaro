@@ -86,14 +86,15 @@ function SkyTabBar({ state, navigation }: any) {
   const press = useSharedValue(1);
   const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: press.get() }] }));
 
-  // Pulse: a ring that grows and fades from the button, about every two seconds.
-  // Runs only while the tabs are on screen (stops under the camera or other screens).
+  // Pulse: a ring that grows and fades from the button, three times when the tabs show.
+  // Never endless: a forever-running ring redraws the screen ~50 times a second while
+  // idle, which costs half a core on a low-end phone (measured on a Nokia C31).
   const pulse = useSharedValue(0);
   useFocusEffect(
     useCallback(() => {
       if (reduced) return;
       pulse.set(0);
-      pulse.set(withRepeat(withTiming(1, { duration: 2200, easing: EASE_OUT }), -1, false));
+      pulse.set(withRepeat(withTiming(1, { duration: 2200, easing: EASE_OUT }), 3, false));
       return () => {
         cancelAnimation(pulse);
         pulse.set(0);

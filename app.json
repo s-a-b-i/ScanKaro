@@ -2,7 +2,7 @@
   "expo": {
     "name": "DoItAll",
     "slug": "ScanKaro",
-    "scheme": "scankaro",
+    "scheme": "doitall",
     "version": "1.0.0",
     "orientation": "portrait",
     "plugins": [
@@ -74,10 +74,15 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "android.permission.CAMERA",
         "android.permission.CAMERA"
       ],
-      "package": "com.bytegens.ScanKaro",
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"
+      ],
+      "package": "com.extbeacon.doitall",
       "intentFilters": [
         {
           "action": "VIEW",

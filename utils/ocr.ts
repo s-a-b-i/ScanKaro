@@ -22,8 +22,7 @@ export const OCR_LANGUAGES: OcrLanguage[] = [
   { code: 'en', label: 'English', engine: 'device', script: TextRecognitionScript.LATIN },
   { code: 'latin', label: 'Spanish, French, German…', engine: 'device', script: TextRecognitionScript.LATIN },
   { code: 'hi', label: 'Hindi', engine: 'device', script: TextRecognitionScript.DEVANAGARI },
-  { code: 'ur', label: 'Urdu', engine: 'server' },
-  { code: 'ar', label: 'Arabic', engine: 'server' },
+  // Urdu and Arabic need the text-recognition server; not offered in Version 1.
 ];
 
 export const serverOcrAvailable = () => appConfig.cloud.enabled;

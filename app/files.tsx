@@ -50,7 +50,8 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'audio', label: 'Audio' },
   { value: 'downloads', label: 'Downloads' },
   { value: 'favorites', label: 'Favorites' },
-  { value: 'phone', label: 'On this phone' },
+  // No "On this phone" tab: browsing all gallery photos needs full photo access, which
+  // Google Play allows only for gallery apps. (PhonePane is kept for a later version.)
 ];
 type Sort = 'new' | 'name' | 'size';
 

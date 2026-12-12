@@ -786,7 +786,6 @@ export function PdfToolsScreen({ inTab = false }: { inTab?: boolean }) {
     { key: 'filesDocs', label: 'Documents', desc: 'PDFs and office files', icon: 'description', color: 'blue', section: 'Files', keywords: 'pdf docx', onPress: files('document') },
     { key: 'filesImages', label: 'Images', desc: 'Images you made or kept', icon: 'image', color: 'green', section: 'Files', keywords: 'photos pictures', onPress: files('image') },
     { key: 'filesFavs', label: 'Favorite files', desc: 'Files you starred', icon: 'star', color: 'blue', section: 'Files', keywords: 'starred', onPress: files('favorites') },
-    { key: 'filesPhone', label: 'On this phone', desc: 'Photos on your phone', icon: 'smartphone', color: 'green', section: 'Files', keywords: 'gallery device', onPress: files('phone') },
     // Utilities
     { key: 'cardMaker', label: 'Card maker', desc: 'Design a business card', icon: 'badge', color: 'yellow', section: 'Utilities', keywords: 'business card visiting design create make', onPress: () => router.push('/card-maker') },
     { key: 'locker', label: 'Locker', desc: 'Keep private files behind a lock', icon: 'lock', color: 'blue', section: 'Utilities', keywords: 'private hide vault secret photos files', onPress: () => router.push('/locker') },

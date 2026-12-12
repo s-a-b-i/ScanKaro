@@ -163,10 +163,12 @@ export async function applyFilterToFile(
   maxSide: number,
   quality = 90,
   adjust: LightAdjust = NO_ADJUST,
+  /** Measurements already taken for this page (e.g. by its preview): skips the slow analysis. */
+  stats?: PageStats,
 ): Promise<SavedImage> {
   const base = scaled(await loadImage(uri), maxSide);
   if (filter === 'original' && isNeutral(adjust)) return saveJpeg(base, quality, 'page');
-  return saveJpeg(renderFilter(preparePage(base), filter, adjust), quality, 'page');
+  return saveJpeg(renderFilter(preparePage(base, stats), filter, adjust), quality, 'page');
 }
 
 // ---------------------------------------------------------------------------

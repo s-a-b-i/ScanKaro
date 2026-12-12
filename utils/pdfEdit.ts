@@ -8,6 +8,8 @@
 import { File, Paths } from 'expo-file-system';
 import { degrees, LineCapStyle, PDFDocument, PDFFont, PDFImage, PDFPage, rgb, StandardFonts } from 'pdf-lib';
 
+import { applyFormFills, readFormFields, type FieldRenderer, type FieldValue } from './pdfForm';
+
 export type Pt = { x: number; y: number };
 
 export type EditItem =
@@ -158,24 +160,23 @@ async function drawItems(page: PDFPage, model: PageModel, font: PDFFont, images:
   }
 }
 
-/** Writes the edited PDF to a new file in the cache and returns it. */
-export async function saveEditedPdf(srcUri: string, pages: PageModel[], baseName: string): Promise<File> {
-  const src = await PDFDocument.load(await new File(srcUri).bytes(), { ignoreEncryption: true });
-  if (src.isEncrypted) throw new Error('This PDF is password-protected. Unlock it first.');
-  const out = await PDFDocument.create();
-  const font = await out.embedFont(StandardFonts.Helvetica);
+/** Form values to write, and the renderer for text the PDF font can't draw (see pdfForm.ts). */
+export type FormFill = { fills: Record<string, FieldValue>; render: FieldRenderer };
 
-  // Pictures (signatures, photos), each embedded once.
+async function embedImages(doc: PDFDocument, pages: PageModel[]) {
   const images = new Map<string, PDFImage>();
   for (const p of pages) {
     for (const it of p.items) {
       if (it.kind !== 'image' || images.has(it.uri)) continue;
       const bytes = await new File(it.uri).bytes();
       const png = bytes[0] === 0x89 && bytes[1] === 0x50;
-      images.set(it.uri, png ? await out.embedPng(bytes) : await out.embedJpg(bytes));
+      images.set(it.uri, png ? await doc.embedPng(bytes) : await doc.embedJpg(bytes));
     }
   }
+  return images;
+}
 
+function checkText(pages: PageModel[], font: PDFFont) {
   for (const p of pages) {
     for (const it of p.items) {
       if (it.kind === 'text' && unsupportedText(it.text, font)) {
@@ -183,6 +184,49 @@ export async function saveEditedPdf(srcUri: string, pages: PageModel[], baseName
       }
     }
   }
+}
+
+function writeOut(bytes: Uint8Array, baseName: string) {
+  const file = new File(Paths.cache, `${baseName.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) || 'edited'}-${Date.now().toString(36)}.pdf`);
+  file.create();
+  file.write(bytes);
+  return file;
+}
+
+/**
+ * Writes the edited PDF to a new file in the cache and returns it.
+ *
+ * With `form`, the PDF's form fields are filled. When the pages are still the original pages in their
+ * original order, the original document is edited in place so the form stays fillable. When pages were
+ * added, removed or reordered, the filled form is flattened into the pages first (values are kept, the
+ * fields go), because copying pages to a new document can't carry a form.
+ */
+export async function saveEditedPdf(srcUri: string, pages: PageModel[], baseName: string, form?: FormFill): Promise<File> {
+  const src = await PDFDocument.load(await new File(srcUri).bytes(), { ignoreEncryption: true });
+  if (src.isEncrypted) throw new Error('This PDF is password-protected. Unlock it first.');
+
+  if (form && readFormFields(src).length) {
+    await applyFormFills(src, form.fills, form.render);
+    const sameOrder = pages.length === src.getPageCount() && pages.every((p, i) => p.source === i);
+    if (sameOrder) {
+      const font = await src.embedFont(StandardFonts.Helvetica);
+      checkText(pages, font);
+      const images = await embedImages(src, pages);
+      const docPages = src.getPages();
+      for (const [i, p] of pages.entries()) {
+        docPages[i].setRotation(degrees(rotationOf(p)));
+        await drawItems(docPages[i], p, font, images);
+      }
+      src.setProducer('DoItAll');
+      return writeOut(await src.save(), baseName);
+    }
+    src.getForm().flatten();
+  }
+
+  const out = await PDFDocument.create();
+  const font = await out.embedFont(StandardFonts.Helvetica);
+  const images = await embedImages(out, pages);
+  checkText(pages, font);
 
   for (const p of pages) {
     let page: PDFPage;
@@ -197,9 +241,5 @@ export async function saveEditedPdf(srcUri: string, pages: PageModel[], baseName
   }
 
   out.setProducer('DoItAll');
-  const bytes = await out.save();
-  const file = new File(Paths.cache, `${baseName.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) || 'edited'}-${Date.now().toString(36)}.pdf`);
-  file.create();
-  file.write(bytes);
-  return file;
+  return writeOut(await out.save(), baseName);
 }

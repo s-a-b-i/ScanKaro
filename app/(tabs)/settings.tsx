@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Spinner as ActivityIndicator } from '../../components/Loaders';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -335,6 +335,14 @@ export default function SettingsScreen() {
               label="Welcome tour"
               subtitle="See what DoItAll can do"
               onPress={() => router.push({ pathname: '/onboarding', params: { preview: '1' } })}
+            />
+            <SettingDivider />
+            <SettingRow
+              icon="privacy-tip"
+              color="gray"
+              label="Privacy policy"
+              subtitle="How DoItAll handles your data"
+              onPress={() => void Linking.openURL(appConfig.app.privacyPolicyUrl)}
             />
           </SettingsGroup>
         </View>
