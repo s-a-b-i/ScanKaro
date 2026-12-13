@@ -15,6 +15,8 @@
 // API (all under /api/dl):
 //   GET  /health                      -> { ok, version, ffmpeg }
 //   GET  /info?url=                   -> title, site, duration, thumbnail, video and audio options
+//   GET  /search?q=                   -> { items: [{ id, url, title, channel, duration, views, thumbnail }] }
+//   GET  /stream?url=&kind=audio|video -> the media itself (Range supported), for the in-page players
 //   POST /start  { url, kind, quality }  kind 'video' (quality = height) | 'audio' (quality 'mp3' | 'm4a')
 //   GET  /job/:id                     -> { state, percent, label, error, name, size }
 //   GET  /file/:id                    -> the finished file (deleted afterwards)
@@ -337,6 +339,63 @@ const TYPES = {
 };
 const COMPRESSIBLE = /^(text\/|application\/(json|javascript|manifest\+json|xml|wasm)|image\/svg)/;
 
+
+// ------------------------------------------------------------------ search and streaming (the in-page players)
+const searchCache = new Map(); // query -> { at, items }
+const streamCache = new Map(); // key -> { at, url, type }
+const STREAM_TTL = 25 * 60 * 1000;
+
+async function searchMedia(q) {
+  const key = q.toLowerCase();
+  const hit = searchCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.items;
+  const out = await run(['-J', '--flat-playlist', '--no-warnings', '--skip-download', `ytsearch14:${q}`]);
+  const data = JSON.parse(out);
+  const items = (data.entries || [])
+    .filter((e) => e && e.id && !e.is_live && (e.duration || 0) < MAX_DURATION)
+    .map((e) => ({
+      id: e.id,
+      url: `https://www.youtube.com/watch?v=${e.id}`,
+      title: e.title || 'Untitled',
+      channel: e.channel || e.uploader || '',
+      duration: e.duration || 0,
+      views: e.view_count || 0,
+      thumbnail: `https://i.ytimg.com/vi/${e.id}/hqdefault.jpg`,
+    }));
+  if (searchCache.size > 200) searchCache.clear();
+  searchCache.set(key, { at: Date.now(), items });
+  return items;
+}
+
+async function resolveStream(url, kind) {
+  const key = kind + '|' + url;
+  const hit = streamCache.get(key);
+  if (hit && Date.now() - hit.at < STREAM_TTL) return hit;
+  const format = kind === 'audio' ? 'bestaudio[ext=m4a]/bestaudio' : 'best[ext=mp4][height<=720]/best[height<=720]/best';
+  const out = await run(['-g', '-f', format, '--no-playlist', '--no-warnings', url]);
+  const direct = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)[0];
+  if (!direct || !/^https?:/.test(direct)) throw new Error('Could not find a playable stream for this link.');
+  const type = kind === 'audio' ? (/mime=audio%2Fwebm|mime=audio\/webm/.test(direct) ? 'audio/webm' : 'audio/mp4') : 'video/mp4';
+  const entry = { at: Date.now(), url: direct, type };
+  if (streamCache.size > 300) streamCache.clear();
+  streamCache.set(key, entry);
+  return entry;
+}
+
+/** Pipe the media file to the browser, passing Range through so seeking works. */
+async function pipeStream(req, res, entry) {
+  const ac = new AbortController();
+  res.on('close', () => ac.abort());
+  const headers = {};
+  if (req.headers.range) headers.Range = req.headers.range;
+  const up = await fetch(entry.url, { headers, signal: ac.signal });
+  const pass = { 'Content-Type': up.headers.get('content-type') || entry.type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' };
+  for (const h of ['content-length', 'content-range']) if (up.headers.get(h)) pass[h] = up.headers.get(h);
+  res.writeHead(up.status === 206 ? 206 : up.ok ? 200 : up.status, pass);
+  if (!up.body) return res.end();
+  Readable.fromWeb(up.body).on('error', () => res.destroy()).pipe(res);
+}
+
 function serveStatic(req, res, pathname) {
   if (!existsSync(DIST)) return send(res, 404, { error: 'The website is not built. Run npm run build.' });
   let rel = decodeURIComponent(pathname);
@@ -406,6 +465,22 @@ const server = createServer(async (req, res) => {
       if (bad) return send(res, 400, { error: bad });
       const job = startJob({ url: body.url, kind: body.kind === 'audio' ? 'audio' : 'video', quality: String(body.quality || ''), title: String(body.title || '') });
       return send(res, 200, { id: job.id });
+    }
+
+    if (path === '/search' && req.method === 'GET') {
+      if (limited(req)) return send(res, 429, { error: 'Too many searches. Wait a minute and try again.' });
+      const q = (u.searchParams.get('q') || '').trim().slice(0, 120);
+      if (q.length < 2) return send(res, 400, { error: 'Type at least two letters to search.' });
+      return send(res, 200, { items: await searchMedia(q) });
+    }
+
+    if (path === '/stream' && req.method === 'GET') {
+      const url = u.searchParams.get('url') || '';
+      const bad = badHost(url);
+      if (bad) return send(res, 400, { error: bad });
+      const kind = u.searchParams.get('kind') === 'video' ? 'video' : 'audio';
+      if (!streamCache.has(kind + '|' + url) && limited(req)) return send(res, 429, { error: 'Too many requests. Wait a minute and try again.' });
+      return await pipeStream(req, res, await resolveStream(url, kind));
     }
 
     const m = /^\/(job|file)\/([\w-]+)$/.exec(path);

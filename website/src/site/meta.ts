@@ -30,13 +30,13 @@ export const SECTION_INFO: Record<Section, { name: string; short: string; blurb:
     name: 'Music & audio',
     short: 'Audio',
     blurb: 'Play your music, convert anything to MP3, and trim, join or speed up audio.',
-    featured: ['saveAsMp3', 'songPlayer', 'trimAudio', 'joinAudio'],
+    featured: ['findSongs', 'saveAsMp3', 'songPlayer', 'trimAudio'],
   },
   Video: {
     name: 'Video tools',
     short: 'Video',
     blurb: 'Download videos from a link, then trim, compress, rotate or join them, make GIFs and pull out the sound.',
-    featured: ['videoDownloader', 'trimVideo', 'compressVideo', 'videoToAudio'],
+    featured: ['watchVideos', 'videoDownloader', 'trimVideo', 'compressVideo'],
   },
   Utilities: {
     name: 'Utilities',
@@ -71,7 +71,7 @@ export const POPULAR_TABS: { key: string; label: string; tools: string[] }[] = [
   {
     key: 'media',
     label: 'Video & audio',
-    tools: ['videoDownloader', 'trimVideo', 'compressVideo', 'videoToGif', 'videoToAudio', 'joinVideos', 'changeSpeed', 'rotateVideo', 'saveAsMp3', 'trimAudio', 'joinAudio', 'songPlayer'],
+    tools: ['findSongs', 'watchVideos', 'videoDownloader', 'trimVideo', 'compressVideo', 'videoToGif', 'videoToAudio', 'joinVideos', 'changeSpeed', 'saveAsMp3', 'trimAudio', 'songPlayer'],
   },
   {
     key: 'scan',

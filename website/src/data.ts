@@ -85,6 +85,7 @@ export const TOOLS: Tool[] = [
   { key: 'toWebp', label: 'To WebP', desc: 'Convert images to WebP, small and sharp', icon: 'image', section: 'Image' },
 
   // Music
+  { key: 'findSongs', label: 'Find songs', desc: 'Search any song, see the artwork, play it and save as MP3', icon: 'search', section: 'Music', isNew: true },
   { key: 'songPlayer', label: 'Song player', desc: 'Play your songs with a queue, repeat and skip', icon: 'play_circle', section: 'Music' },
   { key: 'saveAsMp3', label: 'Save as MP3', desc: 'Keep a song on your phone to play offline', icon: 'library_music', section: 'Music' },
   { key: 'trimAudio', label: 'Trim audio', desc: 'Cut a song or recording to the part you want', icon: 'content_cut', section: 'Music' },
@@ -92,6 +93,8 @@ export const TOOLS: Tool[] = [
   { key: 'audioSpeed', label: 'Audio speed', desc: 'Play audio faster or slower and save it', icon: 'speed', section: 'Music' },
 
   // Video
+  { key: 'watchVideos', label: 'Watch videos', desc: 'Search or paste a link and watch in a proper player', icon: 'smart_display', section: 'Video', isNew: true },
+  { key: 'videoPlayer', label: 'Video player', desc: 'Play videos from your files with speed, loop and full screen', icon: 'play_circle', section: 'Video' },
   { key: 'videoToAudio', label: 'Video to audio', desc: 'Save the sound of a video as M4A', icon: 'audio_file', section: 'Video' },
   { key: 'compressVideo', label: 'Compress video', desc: 'Make a video smaller to send', icon: 'compress', section: 'Video' },
   { key: 'trimVideo', label: 'Trim video', desc: 'Keep only the part you want', icon: 'content_cut', section: 'Video' },
