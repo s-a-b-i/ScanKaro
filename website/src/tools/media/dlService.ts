@@ -127,3 +127,11 @@ export function saveFromUrl(href: string, name: string) {
   a.click();
   a.remove();
 }
+
+export type FoundItem = { id: string; url: string; title: string; channel: string; duration: number; views: number; thumbnail: string };
+
+/** Search YouTube through the DoItAll service (songs and videos). */
+export const searchMedia = (q: string, signal?: AbortSignal) => call<{ items: FoundItem[] }>(`/search?q=${encodeURIComponent(q)}`, undefined, signal).then((r) => r.items);
+
+/** Address the browser's audio/video element can play: the service streams it with seeking support. */
+export const streamUrl = (url: string, kind: 'audio' | 'video') => `${BASE}/stream?kind=${kind}&url=${encodeURIComponent(url)}`;

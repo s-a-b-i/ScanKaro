@@ -10,7 +10,7 @@ const Downloader = lazy(() => import('./Downloader'));
 const tools: ToolMap = {
   // Music
   songPlayer: lazy(() => import('./SongPlayer')),
-  findSongs: lazy(() => import('./FindSongs')),
+  findSongs: lazy(() => import('./FindMedia')),
   saveAsMp3: Convert,
   trimAudio: lazy(() => import('./TrimAudio')),
   joinAudio: JoinMedia,
@@ -18,6 +18,7 @@ const tools: ToolMap = {
   audioDetails: lazy(() => import('./AudioDetails')),
 
   // Video
+  watchVideos: lazy(() => import('./FindMedia')),
   videoPlayer: lazy(() => import('./VideoPlayer')),
   videoToAudio: Convert,
   compressVideo: Convert,
