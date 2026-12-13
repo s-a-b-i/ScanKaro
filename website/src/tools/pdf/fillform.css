@@ -1,0 +1,28 @@
+/* Fill PDF form */
+.ff { display: grid; gap: 16px; }
+.ff-bar { position: sticky; top: 72px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(8px); box-shadow: var(--shadow); }
+.ff-bar-info { display: grid; min-width: 0; }
+.ff-bar-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ff-pages { display: grid; justify-items: center; gap: 22px; padding: 18px; background: var(--bg-alt); border-radius: 14px; }
+.ff-page { position: relative; width: min(860px, 100%); background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 8px 22px rgb(0 0 0 / 0.08); container-type: inline-size; }
+.ff-page > img { display: block; width: 100%; height: 100%; user-select: none; }
+.ff-field {
+  position: absolute; margin: 0; padding: 0 0.3cqw; border: 1px solid rgb(36 89 224 / 0.45); border-radius: 2px;
+  background: rgb(36 89 224 / 0.08); color: #000; font-family: 'Noto Naskh Arabic', 'Segoe UI', Tahoma, Arial, sans-serif;
+  line-height: 1.2; resize: none; overflow: hidden; outline: none; transition: background 0.12s, box-shadow 0.12s;
+}
+textarea.ff-field { padding-top: 0.2cqw; }
+.ff-field:hover { background: rgb(36 89 224 / 0.14); }
+.ff-field:focus { background: #fff; border-color: #2459e0; box-shadow: 0 0 0 2px rgb(36 89 224 / 0.35); z-index: 2; overflow: auto; }
+.ff-field:disabled { background: transparent; border-color: transparent; }
+.ff-check { display: grid; place-items: center; cursor: pointer; }
+.ff-check input { width: 70%; height: 70%; accent-color: #2459e0; margin: 0; }
+.ff-save-bottom { display: flex; justify-content: center; }
+@media (max-width: 640px) { .ff-pages { padding: 8px; } .ff-bar { top: 66px; } }
+
+/* Beat the site's general input/textarea styles (dark backgrounds, rounded corners, tall text areas). */
+.app .ff-page .ff-field { width: auto; min-height: 0; max-height: none; border-radius: 2px; background: rgb(36 89 224 / 0.08); color: #000; border: 1px solid rgb(36 89 224 / 0.45); padding: 0 0.3cqw; font-family: 'Noto Naskh Arabic', 'Segoe UI', Tahoma, Arial, sans-serif; line-height: 1.2; outline: none; }
+.app .ff-page textarea.ff-field { padding-top: 0.2cqw; resize: none; }
+.app .ff-page .ff-field:hover { background: rgb(36 89 224 / 0.14); }
+.app .ff-page .ff-field:focus { background: #fff; border-color: #2459e0; box-shadow: 0 0 0 2px rgb(36 89 224 / 0.35); outline: none; }
+.app .ff-page .ff-field:disabled { background: transparent; border-color: transparent; }

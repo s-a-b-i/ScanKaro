@@ -22,7 +22,7 @@ export async function pageCount(blob: Blob): Promise<number> {
 /** Render pages to canvases. scale 1 = 72 dpi; 2 is good for screens, 3+ for OCR. pages are 1-based; default all. */
 export async function renderPages(
   blob: Blob,
-  opts: { scale?: number; pages?: number[]; password?: string; onPage?: (done: number, total: number) => void } = {},
+  opts: { scale?: number; pages?: number[]; password?: string; onPage?: (done: number, total: number) => void; noForms?: boolean } = {},
 ): Promise<HTMLCanvasElement[]> {
   const doc = await loadPdfJs(blob, opts.password);
   const list = opts.pages ?? Array.from({ length: doc.numPages }, (_, i) => i + 1);
@@ -36,7 +36,8 @@ export async function renderPages(
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+    // noForms: leave out form fields' values (a form editor draws its own inputs on top).
+    await page.render({ canvasContext: ctx, viewport, canvas, ...(opts.noForms ? { annotationMode: pdfjs.AnnotationMode.DISABLE } : {}) }).promise;
     out.push(canvas);
     opts.onPage?.(i + 1, list.length);
   }

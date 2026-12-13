@@ -37,7 +37,9 @@ export const TOOLS: Tool[] = [
   { key: 'translatePhoto', label: 'Translate photo', desc: 'Read and translate text in a photo', icon: 'translate', section: 'Scan' },
 
   // PDF
-  { key: 'editPdf', label: 'Edit PDF', desc: 'Add text, draw, highlight, sign, cover text and manage pages', icon: 'edit_document', section: 'PDF', isNew: true },
+  { key: 'editPdf', label: 'Edit PDF', desc: 'Add text, draw, highlight, sign, cover text and manage pages', icon: 'edit_document', section: 'PDF' },
+  { key: 'fillForm', label: 'Fill PDF form', desc: 'Type into a fillable PDF and save it, still fillable', icon: 'edit_note', section: 'PDF', isNew: true },
+  { key: 'createForm', label: 'Create fillable PDF', desc: 'Draw text boxes, checkboxes and dropdowns on a PDF', icon: 'dynamic_form', section: 'PDF', isNew: true },
   { key: 'imagesToPdf', label: 'Images to PDF', desc: 'Put one or many images into a PDF', icon: 'picture_as_pdf', section: 'PDF' },
   { key: 'mergePdfs', label: 'Merge PDFs', desc: 'Join several PDFs into one', icon: 'call_merge', section: 'PDF' },
   { key: 'splitPdf', label: 'Split PDF', desc: 'Split a PDF into separate files', icon: 'call_split', section: 'PDF' },
@@ -130,7 +132,7 @@ export const FAQ: { q: string; a: string }[] = [
 
 /** Tools offered under "Open with" in Files, by file kind (store.ts FileKind). */
 export const OPEN_WITH: Record<string, string[]> = {
-  pdf: ['editPdf', 'sign', 'mergePdfs', 'splitPdf', 'extractPages', 'organizePages', 'rotatePdf', 'compressPdf', 'pageNumbers', 'watermarkPdf', 'pageSize', 'lockPdf', 'unlockPdf', 'pdfToImages', 'longImage', 'searchablePdf', 'extractText', 'translateDoc', 'toWord', 'toExcel', 'toPpt', 'erasePenMarks', 'pdfDetails'],
+  pdf: ['fillForm', 'editPdf', 'sign', 'mergePdfs', 'splitPdf', 'extractPages', 'organizePages', 'rotatePdf', 'compressPdf', 'pageNumbers', 'watermarkPdf', 'pageSize', 'lockPdf', 'unlockPdf', 'pdfToImages', 'longImage', 'searchablePdf', 'extractText', 'translateDoc', 'toWord', 'toExcel', 'toPpt', 'erasePenMarks', 'pdfDetails'],
   image: ['crop', 'rotateAndFlip', 'resize', 'compressImage', 'removeBackground', 'restorePhoto', 'imagesToPdf', 'extractText', 'translatePhoto', 'qrScanner', 'watermarkImage', 'addText', 'idPhotoMaker', 'smartErase', 'erasePenMarks', 'sign', 'toJpg', 'toPng', 'toWebp'],
   audio: ['songPlayer', 'trimAudio', 'joinAudio', 'audioSpeed', 'saveAsMp3'],
   video: ['trimVideo', 'cutOutAPart', 'compressVideo', 'videoToAudio', 'saveAsMp3', 'videoToGif', 'rotateVideo', 'changeSpeed', 'changeResolution', 'videoThumbnail', 'joinVideos'],

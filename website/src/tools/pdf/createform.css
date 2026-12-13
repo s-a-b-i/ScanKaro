@@ -1,0 +1,18 @@
+/* Create fillable PDF */
+.cf { display: grid; gap: 16px; }
+.cf-bar { position: sticky; top: 72px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(8px); box-shadow: var(--shadow); }
+.cf-kinds { display: flex; gap: 6px; flex-wrap: wrap; }
+.cf-kind { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: inherit; font: inherit; cursor: pointer; }
+.cf-kind.on { border-color: #2459e0; background: rgb(36 89 224 / 0.1); color: #2459e0; }
+.cf-panel { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.cf-panel label { display: grid; gap: 4px; font-size: 0.85rem; flex: 1 1 220px; }
+.cf-pages { display: grid; justify-items: center; gap: 22px; padding: 18px; background: var(--bg-alt); border-radius: 14px; }
+.cf-page { position: relative; width: min(860px, 100%); background: #fff; cursor: crosshair; touch-action: none; box-shadow: 0 1px 3px rgb(0 0 0 / 0.12), 0 8px 22px rgb(0 0 0 / 0.08); }
+.cf-page > img { display: block; width: 100%; height: 100%; user-select: none; pointer-events: none; }
+.cf-box { position: absolute; margin: 0; padding: 0; display: flex; align-items: center; overflow: hidden; border: 1.5px solid #2459e0; border-radius: 2px; background: rgb(36 89 224 / 0.12); color: #1a3fa8; font: 600 11px/1 'Plus Jakarta Sans', sans-serif; cursor: pointer; text-align: left; }
+.cf-box span { padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cf-box.on { background: rgb(36 89 224 / 0.28); box-shadow: 0 0 0 2px rgb(36 89 224 / 0.4); z-index: 2; }
+.cf-check { justify-content: center; }
+.cf-check span { display: none; }
+.cf-draft { position: absolute; border: 1.5px dashed #2459e0; background: rgb(36 89 224 / 0.1); pointer-events: none; }
+@media (max-width: 640px) { .cf-pages { padding: 8px; } .cf-bar { top: 66px; } }

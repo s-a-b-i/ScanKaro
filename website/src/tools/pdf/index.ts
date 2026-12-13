@@ -3,6 +3,8 @@ import type { ToolMap } from '../types';
 
 // key (Tool.key in src/data.ts) -> lazy component.
 const tools: ToolMap = {
+  createForm: lazy(() => import('./CreateForm')),
+  fillForm: lazy(() => import('./FillForm')),
   editPdf: lazy(() => import('./EditPdf')),
   sign: lazy(() => import('./Sign')),
   imagesToPdf: lazy(() => import('./ImagesToPdf')),

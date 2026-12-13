@@ -6,7 +6,7 @@ export const SECTION_INFO: Record<Section, { name: string; short: string; blurb:
     name: 'PDF tools',
     short: 'PDF',
     blurb: 'Edit, sign, merge, split, compress and protect PDFs without installing anything.',
-    featured: ['editPdf', 'mergePdfs', 'compressPdf', 'sign'],
+    featured: ['editPdf', 'fillForm', 'createForm', 'mergePdfs'],
   },
   Scan: {
     name: 'Scan',
@@ -56,7 +56,7 @@ export const POPULAR_TABS: { key: string; label: string; tools: string[] }[] = [
   {
     key: 'pdf',
     label: 'PDF',
-    tools: ['editPdf', 'mergePdfs', 'splitPdf', 'compressPdf', 'sign', 'organizePages', 'pdfToImages', 'imagesToPdf', 'lockPdf', 'unlockPdf', 'watermarkPdf', 'pageNumbers'],
+    tools: ['editPdf', 'fillForm', 'mergePdfs', 'splitPdf', 'compressPdf', 'sign', 'organizePages', 'pdfToImages', 'imagesToPdf', 'lockPdf', 'unlockPdf', 'watermarkPdf'],
   },
   {
     key: 'convert',
