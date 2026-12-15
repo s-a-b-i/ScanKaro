@@ -4,12 +4,22 @@ Manifest V3 extension for Chrome, Edge and other Chromium browsers. It bundles t
 
 ## What you get
 
-- **Popup**: search all tools, filter by category, recent tools, paste a link to save it, or type a song or video to search. Arrow keys and Enter work.
-- **Full page**: the "Full page" button, `Alt+Shift+D`, or the right-click menu on the toolbar icon opens the whole site in a tab (it reuses an open tab).
-- **Address bar**: type `doitall`, press Tab, then `merge pdf`, `songs tum hi ho`, `videos cricket`, or paste a video link.
-- **Right-click menu**: save a link, video or page with the downloader; select text to find songs or videos for it.
-- **Settings** (options page): point the site at another download service, shortcuts and privacy notes.
-- **Offline engines packaged in**: ffmpeg (video and audio tools) and tesseract (text recognition). Extension pages can't run scripts from the web, so they ship inside the extension.
+The popup has three tabs.
+
+- **This page**: tools that work on the tab you are looking at.
+  - **Images**: every picture on the page (img, srcset, backgrounds, posters, icons), filter by size, select, download all into `Downloads/DoItAll/<site>`, or as one ZIP.
+  - **Video & audio**: media found on the page with one-click save; supported sites (YouTube, Instagram, TikTok and more) open the built-in downloader.
+  - **Screenshot**: visible area (save or copy) or the full page, stitched.
+  - **Page text**: copy or save as .txt, selection only, word count.
+  - **Links**: filter, copy, export CSV.
+  - **Colors**: the page's palette and an eyedropper.
+  - **Save as PDF** and **Save page** (one .mhtml file that works offline).
+- **Tools**: all 73 tools by category tabs, or search. A tool opens in the workbench.
+- **Find**: search songs and videos, or paste a link to save.
+
+The **workbench** (`Alt+Shift+D`, or the Workbench button) is the extension's own full page: category tabs, the tools of a tab as a grid, the open tool under the tabs. It is bundled in the extension and has no website header, footer or links out.
+
+Also: address-bar search (`doitall merge pdf`, `doitall songs tum hi ho`), a right-click menu (save a link or video, find songs for selected text), and a settings page for the download service address. ffmpeg (video and audio tools) and tesseract (text recognition) are packaged in, because extension pages can't load scripts from the web.
 
 ## Build and load
 
@@ -28,8 +38,8 @@ The first build downloads the ffmpeg core (about 31 MB) into `extension/.cache/`
 
 ```
 src/manifest.json     permissions, shortcut, omnibox keyword, CSP (wasm allowed, no remote scripts)
-src/background.js     service worker: full page, right-click menu, address bar
-src/popup/            toolbar popup
+src/background.js     service worker: workbench, right-click menu, address bar, full-page screenshot
+src/popup/            toolbar popup: page tools (page.js), tools, find
 src/options/          settings page
 scripts/build.mjs     builds dist/: tool list, website as app/, engines, icons
 scripts/zip.mjs       store zip

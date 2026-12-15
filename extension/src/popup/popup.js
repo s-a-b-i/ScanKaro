@@ -1,143 +1,88 @@
-// DoItAll popup: search every tool, jump to a category, reopen recent tools, or send a link / song search to the full page.
-const SECTION_LABEL = { PDF: 'PDF', Scan: 'Scan', Document: 'Documents', Image: 'Photos', Video: 'Video', Music: 'Audio', Utilities: 'Utilities' };
-const ORDER = ['PDF', 'Scan', 'Document', 'Image', 'Video', 'Music', 'Utilities'];
-const $ = (id) => document.getElementById(id);
-const q = $('q');
-const list = $('list');
-const tabs = $('tabs');
+// DoItAll popup: three tabs. "This page" works on the open tab, "Tools" opens any tool in the workbench, "Find" searches songs and videos.
+import { $, h, icon } from './dom.js';
+import { renderPage } from './page.js';
+
+const panel = $('#panel');
+const SECTIONS = [['PDF', 'PDF'], ['Scan', 'Scan'], ['Document', 'Documents'], ['Image', 'Photos'], ['Video', 'Video'], ['Music', 'Audio'], ['Utilities', 'Utilities']];
+
+/** Open a place in the workbench (the extension's own full page) and close the popup. */
+const openWorkbench = (hash) => chrome.runtime.sendMessage({ type: 'open', hash }).then(() => window.close());
+const openTool = (key) => openWorkbench(`/tool/${key}`);
 
 let tools = [];
-let recent = [];
-let tab = 'All';
-let shown = [];
-let selected = 0;
+let current = 'page';
+let section = 'PDF';
 
-const openHash = (hash) => chrome.runtime.sendMessage({ type: 'open', hash }).then(() => window.close());
-const isLink = (s) => /^https?:\/\/\S+$/i.test(s.trim());
-
-async function remember(key) {
-  recent = [key, ...recent.filter((k) => k !== key)].slice(0, 6);
-  await chrome.storage.local.set({ recent });
-}
-const openTool = async (key) => {
-  await remember(key);
-  openHash(`/tool/${key}`);
-};
-
-const score = (t, words) => {
-  const hay = `${t.label} ${t.desc} ${t.section} ${t.key}`.toLowerCase();
-  let s = 0;
-  for (const w of words) {
-    if (!hay.includes(w)) return 0;
-    s += t.label.toLowerCase().includes(w) ? 3 : 1;
-  }
-  return s;
-};
-
-function row(icon, title, sub, onClick, isNew = false) {
-  const b = document.createElement('button');
-  b.className = 'row';
-  b.type = 'button';
-  const i = document.createElement('span');
-  i.className = 'ms';
-  i.textContent = icon;
-  const t = document.createElement('span');
-  t.className = 'row-text';
-  const s1 = document.createElement('strong');
-  s1.textContent = title;
-  if (isNew) {
-    const n = document.createElement('span');
-    n.className = 'new';
-    n.textContent = 'New';
-    s1.append(n);
-  }
-  const s2 = document.createElement('small');
-  s2.textContent = sub;
-  t.append(s1, s2);
-  b.append(i, t);
-  b.addEventListener('click', onClick);
-  return b;
-}
-const group = (name) => Object.assign(document.createElement('div'), { className: 'group', textContent: name });
-
-function render() {
-  const text = q.value.trim();
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  list.replaceChildren();
-  shown = [];
-  const add = (el, run) => {
-    shown.push({ el, run });
-    list.append(el);
+// ---------------------------------------------------------------- Tools tab
+function renderTools() {
+  panel.replaceChildren();
+  const grid = h('div.tgrid');
+  const pills = h('div.pills');
+  const input = h('input', { type: 'search', placeholder: `Search ${tools.length} tools`, 'aria-label': 'Search tools', autofocus: true });
+  const tile = (t) => h('button.tool', { type: 'button', title: t.desc, onclick: () => openTool(t.key) }, icon(t.icon), h('span', {}, t.label, t.isNew ? h('em', { text: 'New' }) : null));
+  const draw = () => {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
+    pills.hidden = words.length > 0;
+    const list = words.length ? tools.filter((t) => words.every((w) => `${t.label} ${t.desc} ${t.section}`.toLowerCase().includes(w))) : tools.filter((t) => t.section === section);
+    grid.replaceChildren(...list.map(tile));
+    if (!list.length) grid.append(h('p.empty-line', { text: 'No tool matches.' }));
+    pills.replaceChildren(...SECTIONS.filter(([k]) => tools.some((t) => t.section === k)).map(([k, label]) => h('button.pill' + (k === section ? '.on' : ''), { type: 'button', onclick: () => { section = k; draw(); } }, label)));
   };
-
-  if (text) {
-    if (isLink(text)) add(row('download', 'Save this link', 'Video or audio, any quality', () => openHash(`/tool/videoDownloader?url=${encodeURIComponent(text)}`)), () => openHash(`/tool/videoDownloader?url=${encodeURIComponent(text)}`));
-    else {
-      add(row('music_note', `Find songs for “${text}”`, 'Search, see the artwork, play and save as MP3', () => openHash(`/tool/findSongs?q=${encodeURIComponent(text)}`)), () => openHash(`/tool/findSongs?q=${encodeURIComponent(text)}`));
-      add(row('smart_display', `Watch videos for “${text}”`, 'Search and watch in a proper player', () => openHash(`/tool/watchVideos?q=${encodeURIComponent(text)}`)), () => openHash(`/tool/watchVideos?q=${encodeURIComponent(text)}`));
-    }
-    const hits = tools.map((t) => ({ t, s: score(t, words) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 30);
-    if (hits.length) list.append(group('Tools'));
-    for (const { t } of hits) add(row(t.icon, t.label, t.desc, () => openTool(t.key), t.isNew), () => openTool(t.key));
-    if (!shown.length) list.append(Object.assign(document.createElement('p'), { className: 'empty', textContent: 'Nothing matches. Try other words.' }));
-  } else {
-    const inTab = (t) => tab === 'All' || t.section === tab;
-    if (tab === 'All' && recent.length) {
-      list.append(group('Recent'));
-      for (const k of recent) {
-        const t = tools.find((x) => x.key === k);
-        if (t) add(row(t.icon, t.label, t.desc, () => openTool(t.key), t.isNew), () => openTool(t.key));
-      }
-    }
-    for (const sec of ORDER) {
-      const items = tools.filter((t) => t.section === sec && inTab(t));
-      if (!items.length) continue;
-      if (tab === 'All') list.append(group(SECTION_LABEL[sec]));
-      for (const t of items) add(row(t.icon, t.label, t.desc, () => openTool(t.key), t.isNew), () => openTool(t.key));
-    }
-  }
-  selected = 0;
-  mark();
+  input.addEventListener('input', draw);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') grid.querySelector('.tool')?.click(); });
+  panel.append(h('label.search', {}, icon('search'), input), pills, grid);
+  draw();
+  input.focus();
 }
 
-function mark() {
-  shown.forEach((s, i) => s.el.classList.toggle('sel', i === selected));
-  shown[selected]?.el.scrollIntoView({ block: 'nearest' });
+// ---------------------------------------------------------------- Find tab
+function renderFind() {
+  panel.replaceChildren();
+  let mode = 'songs';
+  const MODES = { songs: ['Songs', 'Search any song or artist, see the artwork, play it and save as MP3', ['Arijit Singh', 'Atif Aslam', 'Coke Studio', 'Lofi beats']], videos: ['Videos', 'Search and watch in a proper player, then save it', ['Cricket highlights', 'Cooking recipes', 'Documentary']], link: ['Save a link', 'Paste a YouTube, Instagram, TikTok, Facebook, X or Vimeo link', []] };
+  const input = h('input', { type: 'search', 'aria-label': 'Search' });
+  const help = h('p.find-help');
+  const chips = h('div.chips');
+  const go = (text = input.value) => {
+    const q = text.trim();
+    if (!q) return;
+    const enc = encodeURIComponent(q);
+    if (mode === 'link' || /^https?:\/\//i.test(q)) return openWorkbench(`/tool/videoDownloader?url=${enc}`);
+    return openWorkbench(`/tool/${mode === 'songs' ? 'findSongs' : 'watchVideos'}?q=${enc}`);
+  };
+  const seg = h('div.seg');
+  const draw = () => {
+    seg.replaceChildren(...Object.entries(MODES).map(([k, [label]]) => h('button' + (k === mode ? '.on' : ''), { type: 'button', onclick: () => { mode = k; draw(); input.focus(); } }, label)));
+    input.placeholder = mode === 'link' ? 'https://…' : mode === 'songs' ? 'Song or artist' : 'What do you want to watch?';
+    help.textContent = MODES[mode][1];
+    chips.replaceChildren(...MODES[mode][2].map((c) => h('button.chip', { type: 'button', onclick: () => go(c) }, c)));
+  };
+  input.addEventListener('keydown', (e) => e.key === 'Enter' && go());
+  panel.append(seg, h('label.search', {}, icon('search'), input), h('button.btn.big', { type: 'button', style: 'margin-top:10px', onclick: () => go() }, mode === 'link' ? 'Check link' : 'Search'), help, chips);
+  draw();
+  input.focus();
 }
 
-function buildTabs() {
-  const names = ['All', ...ORDER.filter((s) => tools.some((t) => t.section === s))];
-  tabs.replaceChildren(
-    ...names.map((n) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'tab' + (n === tab ? ' on' : '');
-      b.textContent = n === 'All' ? 'All' : SECTION_LABEL[n];
-      b.addEventListener('click', () => {
-        tab = n;
-        q.value = '';
-        buildTabs();
-        render();
-      });
-      return b;
-    }),
-  );
+// ---------------------------------------------------------------- shell
+async function show(tab) {
+  current = tab;
+  document.querySelectorAll('.tab').forEach((b) => {
+    const on = b.dataset.tab === tab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  chrome.storage.local.set({ tab });
+  if (tab === 'page') await renderPage(panel, openWorkbench);
+  else if (tab === 'tools') renderTools();
+  else renderFind();
 }
 
-q.addEventListener('input', render);
-q.addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowDown') (e.preventDefault(), (selected = Math.min(shown.length - 1, selected + 1)), mark());
-  else if (e.key === 'ArrowUp') (e.preventDefault(), (selected = Math.max(0, selected - 1)), mark());
-  else if (e.key === 'Enter') shown[selected]?.run();
-});
-$('full').addEventListener('click', () => openHash('/'));
-$('all').addEventListener('click', (e) => (e.preventDefault(), openHash('/tools')));
-$('files').addEventListener('click', (e) => (e.preventDefault(), openHash('/files')));
-$('site').addEventListener('click', (e) => (e.preventDefault(), chrome.tabs.create({ url: 'https://doitall-nine.vercel.app/' }).then(() => window.close())));
-$('settings').addEventListener('click', () => chrome.runtime.openOptionsPage().then(() => window.close()));
+document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));
+$('#bench').addEventListener('click', () => openWorkbench('/tools/PDF'));
+$('#settings').addEventListener('click', () => chrome.runtime.openOptionsPage().then(() => window.close()));
 
 (async () => {
-  [tools, { recent = [] }] = await Promise.all([fetch('../tools.json').then((r) => r.json()), chrome.storage.local.get('recent')]);
-  buildTabs();
-  render();
+  tools = await fetch('../tools.json').then((r) => r.json());
+  const { tab } = await chrome.storage.local.get('tab');
+  show(tab || 'page');
 })();

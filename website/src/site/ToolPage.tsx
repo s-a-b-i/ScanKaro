@@ -31,7 +31,8 @@ class Boundary extends Component<{ children: ReactNode; resetKey: string }, { er
   }
 }
 
-export default function ToolPage({ toolKey }: { toolKey: string }) {
+/** bare: just the tool, no page heading or related tools (the extension's workbench supplies its own). */
+export default function ToolPage({ toolKey, bare = false }: { toolKey: string; bare?: boolean }) {
   const tool = toolByKey(toolKey);
   useEffect(() => {
     document.title = tool ? `${tool.label} - DoItAll` : 'DoItAll';
@@ -58,6 +59,32 @@ export default function ToolPage({ toolKey }: { toolKey: string }) {
   const section = sectionOf(tool.section)!;
   const info = SECTION_INFO[section.key];
   const related = toolsIn(tool.section).filter((t) => t.key !== tool.key).slice(0, 8);
+
+  const workspace = (
+    <div className="workspace-card">
+      {Comp ? (
+        <Boundary resetKey={toolKey}>
+          <Suspense
+            fallback={
+              <div style={{ position: 'relative' }}>
+                <ToolSkeleton />
+                <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
+                  <BrandLoader size={44} label="Loading the tool…" />
+                </div>
+              </div>
+            }
+          >
+            <Comp key={toolKey} tool={tool} />
+          </Suspense>
+        </Boundary>
+      ) : (
+        <div className="note">
+          <Icon name="construction" /> This tool isn’t available yet.
+        </div>
+      )}
+    </div>
+  );
+  if (bare) return workspace;
 
   return (
     <>

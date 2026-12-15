@@ -1,3 +1,4 @@
+import { IN_EXTENSION } from '../lib/ext';
 import { useRoute } from '../lib/router';
 import { useTheme } from '../lib/theme';
 import { ToastHost } from '../lib/ui';
@@ -7,9 +8,11 @@ import Footer from './Footer';
 import Header from './Header';
 import Home from './Home';
 import ToolPage from './ToolPage';
+import Workbench from './Workbench';
 import '../ui.css';
 
 export default function Site() {
+  if (IN_EXTENSION) return <Workbench />;
   useTheme();
   const { parts } = useRoute();
 

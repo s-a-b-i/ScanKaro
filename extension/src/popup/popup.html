@@ -12,27 +12,19 @@
     <header class="top">
       <div class="brand"><img src="../icons/icon-32.png" alt="" width="24" height="24" /><strong>DoItAll</strong></div>
       <div class="top-actions">
-        <button id="full" class="btn" title="Open the full page (Alt+Shift+D)"><span class="ms">open_in_full</span>Full page</button>
-        <button id="settings" class="icon" title="Settings" aria-label="Settings"><span class="ms">settings</span></button>
+        <button id="bench" class="btn sm" type="button" title="All tools in a full page (Alt+Shift+D)"><span class="ms">open_in_full</span>Workbench</button>
+        <button id="settings" class="icon" type="button" title="Settings" aria-label="Settings"><span class="ms">settings</span></button>
       </div>
     </header>
 
-    <div class="search">
-      <span class="ms">search</span>
-      <input id="q" type="search" placeholder="Search tools, paste a link, or type a song" autocomplete="off" autofocus />
-    </div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab on" role="tab" data-tab="page" aria-selected="true" type="button"><span class="ms">tab</span>This page</button>
+      <button class="tab" role="tab" data-tab="tools" aria-selected="false" type="button"><span class="ms">apps</span>Tools</button>
+      <button class="tab" role="tab" data-tab="find" aria-selected="false" type="button"><span class="ms">search</span>Find</button>
+    </nav>
 
-    <nav id="tabs" class="tabs" aria-label="Categories"></nav>
-
-    <main id="list" class="list" aria-live="polite"></main>
-
-    <footer class="foot">
-      <a id="all" href="#">All tools</a>
-      <a id="files" href="#">My files</a>
-      <a id="site" href="#">Website</a>
-      <span class="grow"></span>
-      <small>Your files stay on this device</small>
-    </footer>
-    <script src="popup.js"></script>
+    <main id="panel" class="panel"></main>
+    <div id="toast" class="toast" role="status"></div>
+    <script type="module" src="popup.js"></script>
   </body>
 </html>

@@ -31,7 +31,7 @@ const score = (t, words) => {
 // ---------------------------------------------------------------- install, menus
 chrome.runtime.onInstalled.addListener(async (details) => {
   await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create({ id: 'open-full', title: 'Open DoItAll full page', contexts: ['action'] });
+  chrome.contextMenus.create({ id: 'open-full', title: 'Open the workbench', contexts: ['action'] });
   chrome.contextMenus.create({ id: 'open-tools', title: 'All tools', contexts: ['action'] });
   chrome.contextMenus.create({ id: 'open-files', title: 'My files', contexts: ['action'] });
   chrome.contextMenus.create({ id: 'dl-link', title: 'Save video or audio with DoItAll', contexts: ['link', 'video', 'audio'] });
@@ -47,7 +47,7 @@ chrome.contextMenus.onClicked.addListener((info) => {
     case 'open-full':
       return openApp('/');
     case 'open-tools':
-      return openApp('/tools');
+      return openApp('/tools/PDF');
     case 'open-files':
       return openApp('/files');
     case 'dl-link':
@@ -71,8 +71,50 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     void openApp(msg.hash || '/').then(() => reply({ ok: true }));
     return true;
   }
+  if (msg?.type === 'fullshot') {
+    fullShot(msg).then(reply, (e) => reply({ ok: false, error: String(e?.message || e) }));
+    return true;
+  }
   return false;
 });
+
+// ---------------------------------------------------------------- full-page screenshot
+// Scrolls the tab one screen at a time, captures each, and stitches them. Runs here so it finishes even if the popup closes.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const exec = async (tabId, func, args = []) => (await chrome.scripting.executeScript({ target: { tabId }, func, args }))[0]?.result;
+
+async function fullShot({ tabId, windowId, host }) {
+  const m = await exec(tabId, () => ({ h: Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight || 0), vh: innerHeight, vw: innerWidth, dpr: devicePixelRatio, y: scrollY }));
+  const MAX = 16000;
+  let scale = m.dpr;
+  let scaled = false;
+  if (m.h * scale > MAX) { scale = MAX / m.h; scaled = true; }
+  const canvas = new OffscreenCanvas(Math.max(1, Math.round(m.vw * scale)), Math.max(1, Math.round(m.h * scale)));
+  const ctx = canvas.getContext('2d');
+  const css = '::-webkit-scrollbar{display:none!important}html{scrollbar-width:none!important}';
+  await chrome.scripting.insertCSS({ target: { tabId }, css });
+  const total = Math.ceil(m.h / m.vh);
+  try {
+    for (let i = 0; i < total; i++) {
+      const y = await exec(tabId, (to) => { scrollTo(0, to); return scrollY; }, [i * m.vh]);
+      await sleep(i === 0 ? 300 : 650); // lets lazy images load, and stays under the browser's capture rate limit
+      if (i === 1) await exec(tabId, () => { for (const el of document.querySelectorAll('body *')) { const p = getComputedStyle(el).position; if (p === 'fixed' || p === 'sticky') { el.dataset.doitallHid = el.style.visibility || ' '; el.style.visibility = 'hidden'; } } });
+      const shot = await chrome.tabs.captureVisibleTab(windowId, { format: 'png' });
+      const bmp = await createImageBitmap(await (await fetch(shot)).blob());
+      // The last screen overlaps the one before it, so only its new part (from page row y) is drawn, at the right place.
+      ctx.drawImage(bmp, 0, 0, bmp.width, bmp.height, 0, Math.round(y * scale), Math.round(m.vw * scale), Math.round(m.vh * scale));
+      chrome.runtime.sendMessage({ type: 'fullshot-progress', done: i + 1, total }).catch(() => {});
+    }
+  } finally {
+    await exec(tabId, (y) => { for (const el of document.querySelectorAll('[data-doitall-hid]')) { el.style.visibility = el.dataset.doitallHid.trim(); delete el.dataset.doitallHid; } scrollTo(0, y); }, [m.y]).catch(() => {});
+    await chrome.scripting.removeCSS({ target: { tabId }, css }).catch(() => {});
+  }
+  const blob = await canvas.convertToBlob({ type: 'image/png' });
+  const url = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  await chrome.downloads.download({ url, filename: `DoItAll/${(host || 'page').replace(/[^\w.-]+/g, '_')}-fullpage-${stamp}.png`, conflictAction: 'uniquify' });
+  return { ok: true, scaled };
+}
 
 // ---------------------------------------------------------------- address bar: type "doitall merge pdf"
 chrome.omnibox.setDefaultSuggestion({ description: 'Type a tool name, like <match>merge pdf</match>, or <match>songs tum hi ho</match>' });
@@ -109,5 +151,5 @@ chrome.omnibox.onInputEntered.addListener(async (text) => {
   const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const tools = await loadTools();
   const best = words.length ? tools.map((t) => ({ t, s: score(t, words) })).sort((a, b) => b.s - a.s)[0] : null;
-  return best && best.s > 0 ? openApp(`/tool/${best.t.key}`) : openApp('/tools');
+  return best && best.s > 0 ? openApp(`/tool/${best.t.key}`) : openApp('/tools/PDF');
 });
