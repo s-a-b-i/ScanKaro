@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DoItAll</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0,0&display=block" rel="stylesheet" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand"><img src="../icons/icon-32.png" alt="" width="24" height="24" /><strong>DoItAll</strong></div>
+      <div class="top-actions">
+        <button id="full" class="btn" title="Open the full page (Alt+Shift+D)"><span class="ms">open_in_full</span>Full page</button>
+        <button id="settings" class="icon" title="Settings" aria-label="Settings"><span class="ms">settings</span></button>
+      </div>
+    </header>
+
+    <div class="search">
+      <span class="ms">search</span>
+      <input id="q" type="search" placeholder="Search tools, paste a link, or type a song" autocomplete="off" autofocus />
+    </div>
+
+    <nav id="tabs" class="tabs" aria-label="Categories"></nav>
+
+    <main id="list" class="list" aria-live="polite"></main>
+
+    <footer class="foot">
+      <a id="all" href="#">All tools</a>
+      <a id="files" href="#">My files</a>
+      <a id="site" href="#">Website</a>
+      <span class="grow"></span>
+      <small>Your files stay on this device</small>
+    </footer>
+    <script src="popup.js"></script>
+  </body>
+</html>

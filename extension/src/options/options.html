@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DoItAll settings</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <h1>DoItAll settings</h1>
+      <p class="muted">Most tools run inside your browser and need nothing here.</p>
+
+      <section>
+        <h2>Download service</h2>
+        <p class="muted">Video and song search, streaming and saving from YouTube, Instagram, TikTok and more go through a download service. Leave this empty to use the default one.</p>
+        <label for="url">Service address</label>
+        <input id="url" type="url" placeholder="https://scankaro.onrender.com" spellcheck="false" />
+        <div class="row">
+          <button id="save" class="btn">Save</button>
+          <button id="reset" class="ghost">Use the default</button>
+          <span id="msg" class="muted" role="status"></span>
+        </div>
+      </section>
+
+      <section>
+        <h2>Shortcuts</h2>
+        <ul>
+          <li><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> opens DoItAll in a full page. Change it at <code>chrome://extensions/shortcuts</code>.</li>
+          <li>Type <kbd>doitall</kbd> then <kbd>Tab</kbd> in the address bar: <em>merge pdf</em>, <em>songs tum hi ho</em>, or paste a video link.</li>
+          <li>Right-click a link or video to save it, or select text to find songs and videos for it.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Privacy</h2>
+        <p class="muted">PDFs, photos and scans are opened and processed on your device and are not uploaded. The extension needs no access to the pages you visit. Searches and downloads send only the words or link you give them to the download service.</p>
+      </section>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

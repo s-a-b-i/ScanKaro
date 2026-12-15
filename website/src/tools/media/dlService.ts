@@ -1,7 +1,15 @@
 // Client for the DoItAll download service (website/server/downloader.mjs), used for sites like YouTube,
 // Instagram, TikTok, Facebook, X and Vimeo that a browser cannot download from directly.
 
-const BASE = ((import.meta.env.VITE_DOWNLOADER_URL as string | undefined) ?? '').replace(/\/$/, '') + '/api/dl';
+// The extension's options page can point the site at another download server (localStorage 'doitall.downloaderUrl').
+const custom = (() => {
+  try {
+    return localStorage.getItem('doitall.downloaderUrl') || '';
+  } catch {
+    return '';
+  }
+})();
+const BASE = (custom || ((import.meta.env.VITE_DOWNLOADER_URL as string | undefined) ?? '')).replace(/\/$/, '') + '/api/dl';
 
 export type SiteOption = { id: string; label: string; detail: string; size: number | null };
 export type SiteInfo = {

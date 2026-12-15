@@ -43,5 +43,5 @@ backend/dist/
 backend/.env
 
 # Native build output of local modules
-modules/*/android/build/
-modules/*/android/.cxx/
+app/modules/*/android/build/
+app/modules/*/android/.cxx/

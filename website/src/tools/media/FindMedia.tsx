@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { ToolProps } from '../types';
 import { Icon, toast } from '../../lib/ui';
 import { fmtTime } from './common';
+import { useRoute } from '../../lib/router';
 import { searchMedia, streamUrl, prepareSiteDownload, saveFromUrl, serviceDownText, ServiceDown, type FoundItem } from './dlService';
 import './findmedia.css';
 
@@ -19,7 +20,8 @@ const clean = (t: string) => t.replace(/\s*[\(\[][^)\]]*(official|lyric|audio|vi
 export default function FindMedia({ tool }: ToolProps) {
   const video = tool.key === 'watchVideos';
   const kind = video ? 'video' : 'audio';
-  const [q, setQ] = useState('');
+  const route = useRoute();
+  const [q, setQ] = useState(() => route.query.get('q') ?? '');
   const [items, setItems] = useState<FoundItem[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -164,6 +166,16 @@ export default function FindMedia({ tool }: ToolProps) {
       setError('This one could not be played. Try another result.');
     },
   };
+
+  // A link like #/tool/findSongs?q=... (from the extension's right-click menu) searches straight away.
+  const started = useRef(false);
+  useEffect(() => {
+    const first = route.query.get('q');
+    if (started.current || !first) return;
+    started.current = true;
+    void search(first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const ideas = video ? VIDEO_IDEAS : SONG_IDEAS;
 

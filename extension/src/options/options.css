@@ -1,0 +1,17 @@
+:root { --bg: #fff; --ink: #11141a; --muted: #5d6573; --line: #e3e7ee; --accent: #2459e0; --edge: #173a96; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0e0f12; --ink: #f1f3f6; --muted: #9aa3b2; --line: #272b33; --accent: #4f7df0; --edge: #1f3f94; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 'Plus Jakarta Sans', system-ui, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 40px 20px 80px; }
+h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -0.02em; }
+h2 { margin: 0 0 6px; font-size: 17px; }
+section { padding: 22px 0; border-top: 1px solid var(--line); }
+.muted { color: var(--muted); margin: 0 0 12px; }
+label { display: block; margin: 12px 0 6px; font-weight: 600; font-size: 13px; }
+input { width: 100%; padding: 11px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: inherit; }
+input:focus { outline: 0; border-color: var(--accent); }
+.row { display: flex; align-items: center; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.btn { padding: 9px 18px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 3px 0 var(--edge); }
+.btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
+.ghost { padding: 9px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+kbd, code { padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; font: 12.5px ui-monospace, monospace; }
+ul { margin: 0; padding-left: 20px; } li { margin: 6px 0; }

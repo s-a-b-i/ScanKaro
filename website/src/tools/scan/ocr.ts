@@ -1,5 +1,6 @@
 // Reading text out of images and PDFs: pdfjs text first, tesseract.js OCR for scanned pages.
 import type { Worker as OcrWorker } from 'tesseract.js';
+import { IN_EXTENSION, extUrl } from '../../lib/ext';
 import { loadPdfJs, pdfjs } from '../../lib/pdf';
 import { blobToCanvas } from '../../lib/image';
 import type { PickedFile } from '../../lib/ui';
@@ -43,6 +44,7 @@ async function getWorker(langs: string): Promise<OcrWorker> {
   const mod = (await import('tesseract.js')) as unknown as { createWorker?: typeof import('tesseract.js').createWorker; default?: { createWorker: typeof import('tesseract.js').createWorker } };
   const createWorker = mod.createWorker ?? mod.default!.createWorker;
   const worker = createWorker(langs.split('+'), 1, {
+    ...(IN_EXTENSION ? { workerPath: extUrl('./ocr/worker.min.js'), corePath: extUrl('./ocr/'), workerBlobURL: false } : {}),
     logger: (m) => {
       if (m.status === 'recognizing text') onOcrProgress?.(m.progress);
     },

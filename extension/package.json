@@ -1,0 +1,11 @@
+{
+  "name": "doitall-extension",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DoItAll browser extension (Manifest V3): popup launcher, full-page tools, right-click menu, address-bar search.",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "zip": "node scripts/build.mjs && node scripts/zip.mjs"
+  }
+}

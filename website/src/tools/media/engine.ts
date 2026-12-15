@@ -4,6 +4,7 @@ import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL } from '@ffmpeg/util';
 // Vite bundles the ffmpeg class worker into one file, so it works in dev and in the built site.
 import classWorkerURL from '@ffmpeg/ffmpeg/worker?worker&url';
+import { IN_EXTENSION, extUrl } from '../../lib/ext';
 
 const CORE_VERSION = '0.12.10';
 const CDNS = [
@@ -26,6 +27,8 @@ let running = 0;
 
 async function fetchCore(onProgress: (p: number) => void) {
   if (urls) return urls;
+  // The extension ships the engine, and extension pages may not run scripts from the web or blob: addresses.
+  if (IN_EXTENSION) return (urls = { coreURL: extUrl('./ffmpeg/ffmpeg-core.js'), wasmURL: extUrl('./ffmpeg/ffmpeg-core.wasm') });
   let lastError: unknown = null;
   for (const base of CDNS) {
     try {
