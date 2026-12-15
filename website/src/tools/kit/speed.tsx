@@ -6,7 +6,7 @@ import { fmt } from './ui';
 
 const BASE = 'https://speed.cloudflare.com';
 type Phase = 'idle' | 'ping' | 'down' | 'up' | 'done';
-const mbps = (bytes: number, ms: number) => (bytes * 8) / 1e6 / Math.max(1, ms / 1000);
+const mbps = (bytes: number, ms: number) => (bytes * 8) / 1e6 / (Math.max(1, ms) / 1000);
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
 
 // ---------------------------------------------------------------- gauge
@@ -92,9 +92,25 @@ export function SpeedTest() {
       let got = 0, warmBytes = 0, warmAt = 0, lastB = 0, lastT = 0;
       const t0 = performance.now(), stop = t0 + 9000;
       const samples: number[] = [];
+      // The server limits very large requests when it is busy, so start at 10 MB and fall back to smaller ones.
+      let size = 10_000_000;
       const stream = async () => {
         while (performance.now() < stop) {
-          const res = await fetch(`${BASE}/__down?bytes=25000000&r=${Math.random()}`, { cache: 'no-store', signal: ac.signal });
+          // A busy server answers big requests with an error the browser reports as a failed fetch, so any failure means: try smaller.
+          let res: Response;
+          try {
+            res = await fetch(`${BASE}/__down?bytes=${size}&r=${Math.random()}`, { cache: 'no-store', signal: ac.signal });
+          } catch (e) {
+            if (ac.signal.aborted) throw e;
+            if (size > 1_000_000) { size = Math.max(1_000_000, Math.floor(size / 4)); await new Promise((r) => setTimeout(r, 300)); continue; }
+            await new Promise((r) => setTimeout(r, 500)); // limited for now: wait and try again until the time is up
+            continue;
+          }
+          if (!res.ok) {
+            if (res.status === 429 && size > 1_000_000) { size = Math.max(1_000_000, Math.floor(size / 4)); await new Promise((r) => setTimeout(r, 300)); continue; }
+            await new Promise((r) => setTimeout(r, 500));
+            continue;
+          }
           const reader = res.body!.getReader();
           for (;;) {
             const { done, value } = await reader.read();
@@ -108,12 +124,13 @@ export function SpeedTest() {
         }
       };
       await Promise.all([stream(), stream(), stream(), stream()]);
+      if (got < 200_000) throw new Error('The test server is busy or not reachable. Try again in a minute');
       const dl = warmAt ? mbps(got - warmBytes, performance.now() - warmAt) : mbps(got, performance.now() - t0);
       setDown(dl); setLive(dl);
 
       // ---- 3. upload: three posts at a time for 8 seconds, with real progress from XMLHttpRequest
       setPhase('up'); setLive(0); setTrace([]);
-      const chunk = new Blob(Array.from({ length: 128 }, () => crypto.getRandomValues(new Uint8Array(65536)))); // 8 MB
+      const chunk = new Blob(Array.from({ length: 64 }, () => crypto.getRandomValues(new Uint8Array(65536)))); // 4 MB
       let sent = 0, uWarmAt = 0, uWarm = 0, ulastB = 0, ulastT = 0;
       const u0 = performance.now(), ustop = u0 + 8000;
       const usamples: number[] = [];
@@ -126,18 +143,23 @@ export function SpeedTest() {
           if (!uWarmAt && now - u0 > 1000) { uWarmAt = now; uWarm = sent; }
           if (now - ulastT > 250) { const v = mbps(sent - ulastB, now - ulastT || 1); if (ulastT) { usamples.push(v); setLive(usamples.slice(-4).reduce((a, b) => a + b, 0) / Math.min(4, usamples.length)); setTrace(usamples.slice()); } ulastB = sent; ulastT = now; }
         };
-        x.onload = () => resolve(); x.onerror = () => reject(new Error('upload')); x.onabort = () => reject(new DOMException('Stopped', 'AbortError'));
+        x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error(x.status === 429 ? 'The test server is busy. Try again in a minute' : `server answered ${x.status}`))); x.onerror = () => reject(new Error('upload')); x.onabort = () => reject(new DOMException('Stopped', 'AbortError'));
         ac.signal.addEventListener('abort', () => x.abort());
         x.send(chunk);
       });
-      const lane = async () => { while (performance.now() < ustop) await post(); };
+      const lane = async () => {
+        while (performance.now() < ustop) {
+          try { await post(); } catch (e) { if (ac.signal.aborted) throw e; await new Promise((r) => setTimeout(r, 500)); }
+        }
+      };
       await Promise.all([lane(), lane(), lane()]);
+      if (sent < 200_000) throw new Error('The test server is busy or not reachable. Try again in a minute');
       const ul = uWarmAt ? mbps(sent - uWarm, performance.now() - uWarmAt) : mbps(sent, performance.now() - u0);
       setUp(ul); setLive(ul);
       setPhase('done');
     } catch (e) {
       if (ac.signal.aborted || (e as Error).name === 'AbortError') setPhase('idle');
-      else { setErr('The test could not finish. Check your connection and try again.'); setPhase('idle'); }
+      else { setErr(`The test could not finish (${(e as Error).message || 'network error'}). Check your connection and try again.`); setPhase('idle'); }
     }
   };
 
@@ -178,7 +200,7 @@ export function SpeedTest() {
         ))}
       </div>
       {err ? <p className="kit-warn">{err}</p> : null}
-      <p className="muted">The test uses about 100 MB for download and 24 MB or more for upload. It talks to Cloudflare's public speed test server. Results depend on that server's distance and on other things using your connection.</p>
+      <p className="muted">The test uses up to about 100 MB for download and 30 MB or more for upload. It talks to Cloudflare's public speed test server. Results depend on that server's distance and on other things using your connection.</p>
     </div>
   );
 }

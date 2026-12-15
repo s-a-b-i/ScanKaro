@@ -20,7 +20,7 @@
 .wb-card { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); text-decoration: none; box-shadow: 4px 4px 0 var(--ink); transition: transform 0.08s, box-shadow 0.08s; }
 .wb-card:hover { background: #eef2fd; }
 .wb-card:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
-.wb-ic { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 12px; flex: none; color: #fff !important; box-shadow: 2px 2px 0 var(--ink); }
+.wb-ic { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 12px; flex: none; box-shadow: 2px 2px 0 var(--ink); }
 .wb-ic .ms { font-size: 26px; font-variation-settings: 'FILL' 1, 'wght' 500; }
 .wb-ic.big { width: 54px; height: 54px; box-shadow: 3px 3px 0 var(--ink); }
 .wb-ic.big .ms { font-size: 30px; }
@@ -52,11 +52,9 @@
 .wb .ms { font-variation-settings: 'FILL' 1, 'wght' 500; }
 .wb-strip a .ms { color: var(--blue); }
 
-/* glossy 3D finish (extension workbench) */
-.wb-tabs a.on, .wb-back, .wb-ic, .wb-card { position: relative; overflow: hidden; isolation: isolate; }
-.wb-tabs a.on::before, .wb-ic::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.12) 46%, rgb(255 255 255 / 0) 50%, rgb(0 0 0 / 0.1) 100%); }
-.wb-tabs a.on, .wb-ic { box-shadow: 3px 3px 0 var(--ink), inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -2px 0 rgb(0 0 0 / 0.15); }
-.wb-card::after { content: ''; position: absolute; top: -30%; bottom: -30%; left: -60%; width: 35%; z-index: -1; pointer-events: none; transform: skewX(-22deg); background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.7), transparent); transition: left 0.7s ease; }
-.wb-card:hover::after { left: 130%; }
+/* glossy 3D finish: only on the active tab, the way the Home button looks in the popup */
+.wb-tabs a.on { position: relative; overflow: hidden; isolation: isolate; box-shadow: 3px 3px 0 var(--ink), inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -2px 0 rgb(0 0 0 / 0.15); }
+.wb-tabs a.on::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.12) 46%, rgb(255 255 255 / 0) 50%, rgb(0 0 0 / 0.1) 100%); }
 .wb .btn-primary { border: 2px solid var(--ink); }
+.wb .ms { font-variation-settings: 'FILL' 1, 'wght' 500; }
 .wb-tabs a { flex: none; }
