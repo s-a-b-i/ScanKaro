@@ -20,8 +20,10 @@
 .wb-card { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); text-decoration: none; box-shadow: 4px 4px 0 var(--ink); transition: transform 0.08s, box-shadow 0.08s; }
 .wb-card:hover { background: #eef2fd; }
 .wb-card:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
-.wb-ic { display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--ink); border-radius: 10px; background: #eef2fd; flex: none; color: var(--blue) !important; }
-.wb-ic.big { width: 50px; height: 50px; box-shadow: 3px 3px 0 var(--ink); }
+.wb-ic { display: grid; place-items: center; width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 12px; flex: none; color: #fff !important; box-shadow: 2px 2px 0 var(--ink); }
+.wb-ic .ms { font-size: 26px; font-variation-settings: 'FILL' 1, 'wght' 500; }
+.wb-ic.big { width: 54px; height: 54px; box-shadow: 3px 3px 0 var(--ink); }
+.wb-ic.big .ms { font-size: 30px; }
 .wb-ct { display: grid; gap: 2px; min-width: 0; }
 .wb-ct strong { font-size: 0.95rem; font-weight: 800; }
 .wb-ct strong em { margin-left: 6px; padding: 1px 6px; border: 1.5px solid var(--ink); border-radius: 6px; background: #fff3a6; color: var(--ink); font: 800 0.62rem/1.4 ui-monospace, Consolas, monospace; font-style: normal; vertical-align: 1px; }
@@ -47,3 +49,14 @@
 .wb .btn, .wb .button { border: 2px solid var(--ink); font-weight: 800; }
 @media (max-width: 760px) { .wb-logo span, .wb-search input { display: none; } .wb-bar { gap: 8px; padding: 8px 10px; } }
 .app.wb .wb-search input { border: 0 !important; box-shadow: none !important; border-radius: 0; }
+.wb .ms { font-variation-settings: 'FILL' 1, 'wght' 500; }
+.wb-strip a .ms { color: var(--blue); }
+
+/* glossy 3D finish (extension workbench) */
+.wb-tabs a.on, .wb-back, .wb-ic, .wb-card { position: relative; overflow: hidden; isolation: isolate; }
+.wb-tabs a.on::before, .wb-ic::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: linear-gradient(180deg, rgb(255 255 255 / 0.5) 0%, rgb(255 255 255 / 0.12) 46%, rgb(255 255 255 / 0) 50%, rgb(0 0 0 / 0.1) 100%); }
+.wb-tabs a.on, .wb-ic { box-shadow: 3px 3px 0 var(--ink), inset 0 1px 0 rgb(255 255 255 / 0.6), inset 0 -2px 0 rgb(0 0 0 / 0.15); }
+.wb-card::after { content: ''; position: absolute; top: -30%; bottom: -30%; left: -60%; width: 35%; z-index: -1; pointer-events: none; transform: skewX(-22deg); background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.7), transparent); transition: left 0.7s ease; }
+.wb-card:hover::after { left: 130%; }
+.wb .btn-primary { border: 2px solid var(--ink); }
+.wb-tabs a { flex: none; }

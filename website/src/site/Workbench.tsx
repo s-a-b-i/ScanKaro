@@ -13,6 +13,7 @@ import './workbench.css';
 
 const LABEL: Partial<Record<Section | 'Popular', string>> = { Popular: 'Popular', Image: 'Photos', Music: 'Audio', Document: 'Documents', Web: 'Social & SEO', Fun: 'Fun' };
 const ORDER: (Section | 'Popular')[] = ['Popular', 'PDF', 'Scan', 'Document', 'Image', 'Video', 'Music', 'Text', 'Developer', 'Calculators', 'Web', 'Fun', 'Utilities'];
+const grad = (c?: string) => (c ? `linear-gradient(145deg, ${c}, color-mix(in srgb, ${c} 68%, #000))` : undefined);
 const popularTools = () => POPULAR.map((k) => toolByKey(k)).filter((t): t is (typeof TOOLS)[number] => !!t);
 
 export default function Workbench() {
@@ -34,7 +35,7 @@ export default function Workbench() {
     <div className="wb-grid">
       {list.map((t) => (
         <a key={t.key} className="wb-card" href={`#/tool/${t.key}`} onClick={() => setQuery('')}>
-          <span className="wb-ic" style={{ color: SECTIONS.find((s) => s.key === t.section)?.color }}>
+          <span className="wb-ic" style={{ background: grad(SECTIONS.find((s) => s.key === t.section)?.color) }}>
             <Icon name={t.icon} />
           </span>
           <span className="wb-ct">
@@ -77,7 +78,7 @@ export default function Workbench() {
         ) : tool ? (
           <>
             <div className="wb-head">
-              <span className="wb-ic big" style={{ color: section?.color }}>
+              <span className="wb-ic big" style={{ background: grad(section?.color) }}>
                 <Icon name={tool.icon} />
               </span>
               <div>

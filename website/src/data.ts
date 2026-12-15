@@ -26,12 +26,12 @@ export const SECTIONS: { key: Section; title: string; icon: string; color: strin
   { key: 'Image', title: 'Photos', icon: 'image', color: '#16a34a' },
   { key: 'Music', title: 'Music', icon: 'music_note', color: '#0d9488' },
   { key: 'Video', title: 'Video', icon: 'movie', color: '#9333ea' },
-  { key: 'Utilities', title: 'Utilities', icon: 'widgets', color: '#7c3aed' },
+  { key: 'Utilities', title: 'Utilities', icon: 'widgets', color: '#64748b' },
   { key: 'Text', title: 'Text', icon: 'text_fields', color: '#0284c7' },
-  { key: 'Developer', title: 'Developer', icon: 'code', color: '#475569' },
+  { key: 'Developer', title: 'Developer', icon: 'code', color: '#4f46e5' },
   { key: 'Web', title: 'Social and SEO', icon: 'travel_explore', color: '#db2777' },
-  { key: 'Calculators', title: 'Calculators', icon: 'calculate', color: '#ca8a04' },
-  { key: 'Fun', title: 'Fun and tests', icon: 'sports_esports', color: '#e11d48' },
+  { key: 'Calculators', title: 'Calculators', icon: 'calculate', color: '#d97706' },
+  { key: 'Fun', title: 'Fun and tests', icon: 'sports_esports', color: '#0891b2' },
 ];
 
 export const TOOLS: Tool[] = [
