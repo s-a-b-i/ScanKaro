@@ -33,3 +33,9 @@
 .cf-x .icon, .cf-x span { font-size: 18px; width: 18px; height: 18px; }
 .app .cf-panel input { width: 100%; height: auto; padding: 8px 10px; border: 2px solid #111; border-radius: 8px; background: #fff; box-shadow: none; font: inherit; font-weight: 600; }
 .app .cf-panel input:focus { border-color: #2459e0; outline: none; }
+
+.cf-panel { min-height: 112px; align-content: center; }
+.cf-none { margin: auto 0; align-self: center; }
+
+.cf-pages, .cf-page { user-select: none; -webkit-user-select: none; }
+.cf-page img { -webkit-user-drag: none; pointer-events: none; }

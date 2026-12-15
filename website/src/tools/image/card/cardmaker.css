@@ -1,0 +1,32 @@
+/* Business card maker: the card with draggable boxes, template thumbnails, panels. */
+.cm-preview { position: sticky; top: 76px; align-self: start; }
+.cm-stage { position: relative; width: 100%; aspect-ratio: 1050 / 600; border: 1px solid var(--border); border-radius: 10px; background: #fff; box-shadow: 0 2px 10px rgb(0 0 0 / 0.12); touch-action: none; user-select: none; }
+.cm-stage canvas { display: block; width: 100%; height: 100%; border-radius: 10px; pointer-events: none; }
+.cm-el { position: absolute; cursor: move; border: 1px dashed transparent; border-radius: 2px; touch-action: none; }
+.cm-el:hover { border-color: rgb(36 89 224 / 0.7); }
+.cm-el.empty { border-color: rgb(36 89 224 / 0.35); background: rgb(36 89 224 / 0.04); }
+.cm-el.on { border: 1.5px solid #2459e0; background: rgb(36 89 224 / 0.06); z-index: 3; }
+.cm-h { position: absolute; width: 11px; height: 11px; background: #fff; border: 2px solid #2459e0; border-radius: 3px; box-sizing: border-box; touch-action: none; }
+.cm-h-nw { left: -7px; top: -7px; cursor: nwse-resize; } .cm-h-ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.cm-h-se { right: -7px; bottom: -7px; cursor: nwse-resize; } .cm-h-sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.cm-h-n { left: calc(50% - 5px); top: -7px; cursor: ns-resize; } .cm-h-s { left: calc(50% - 5px); bottom: -7px; cursor: ns-resize; }
+.cm-h-e { right: -7px; top: calc(50% - 5px); cursor: ew-resize; } .cm-h-w { left: -7px; top: calc(50% - 5px); cursor: ew-resize; }
+.cm-x { position: absolute; right: -12px; top: -30px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 2px solid #111; border-radius: 7px; background: #fff; color: #111; cursor: pointer; box-shadow: 2px 2px 0 #111; z-index: 4; }
+.cm-x:hover { background: #ffe5e5; }
+.cm-x .icon, .cm-x span { font-size: 18px; width: 18px; height: 18px; line-height: 1; }
+.cm-guide { position: absolute; background: #16a34a; z-index: 5; pointer-events: none; }
+.cm-guide.v { top: 0; bottom: 0; width: 1px; } .cm-guide.h { left: 0; right: 0; height: 1px; }
+.cm-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.cm-thumb { display: grid; gap: 4px; padding: 5px; border: 2px solid var(--border); border-radius: 10px; background: #fff; font-weight: 700; font-size: 0.8rem; text-align: center; cursor: pointer; }
+.cm-thumb img { width: 100%; aspect-ratio: 1050 / 600; object-fit: cover; border-radius: 5px; border: 1px solid var(--border); }
+.cm-thumb:hover { border-color: #2459e0; }
+.cm-thumb.on { border-color: #2459e0; background: rgb(36 89 224 / 0.08); }
+.cm-adds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cm-linked { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; background: rgb(36 89 224 / 0.08); font-size: 0.85rem; }
+.cm-range { display: grid; gap: 4px; font-size: 0.85rem; font-weight: 600; }
+.cm-range input { width: 100%; accent-color: #2459e0; }
+.app textarea#cm-text { width: 100%; }
+.wb .cm-thumb { border: 2px solid #111; box-shadow: 2px 2px 0 #111; }
+.wb .cm-thumb.on { background: #eef2fd; border-color: #2459e0; box-shadow: 2px 2px 0 #2459e0; }
+.wb .cm-stage { border: 2px solid #111; box-shadow: 4px 4px 0 #111; }
+@media (max-width: 860px) { .cm-preview { position: static; } }

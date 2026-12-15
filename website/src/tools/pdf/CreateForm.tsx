@@ -28,7 +28,14 @@ export default function CreateForm(_: ToolProps) {
   const [boxes, setBoxes] = useState<Box[]>([]);
   const [kind, setKind] = useState<Kind>('text');
   const [sel, setSel] = useState<number | null>(null);
-  const [draft, setDraft] = useState<{ page: number; x0: number; y0: number; x1: number; y1: number } | null>(null);
+  type Draft = { page: number; x0: number; y0: number; x1: number; y1: number } | null;
+  const [draft, setDraftState] = useState<Draft>(null);
+  // Kept in a ref too: fast pointer events (down, move, up) can arrive before React has re-rendered with the new state.
+  const draftRef = useRef<Draft>(null);
+  const setDraft = (d: Draft) => {
+    draftRef.current = d;
+    setDraftState(d);
+  };
   const [out, setOut] = useState<PickedFile[] | null>(null);
   const nextId = useRef(1);
   const took = useRef(false);
@@ -65,8 +72,9 @@ export default function CreateForm(_: ToolProps) {
   };
 
   const finish = (pi: number, pg: PageImg) => {
-    if (!draft) return;
-    let { x0, y0, x1, y1 } = draft;
+    const d = draftRef.current;
+    if (!d) return;
+    let { x0, y0, x1, y1 } = d;
     setDraft(null);
     let w = Math.abs(x1 - x0);
     let h = Math.abs(y1 - y0);
@@ -286,8 +294,10 @@ export default function CreateForm(_: ToolProps) {
       </Note>
       <Busy task={task} />
 
-      {selected ? (
-        <div className="cf-panel">
+      {/* Always the same height, so the page below does not jump when a field is selected or not. */}
+      <div className="cf-panel">
+        {selected ? (
+          <>
           <label>
             Field name
             <input value={selected.name} onChange={(e) => patch(selected.id, { name: e.target.value })} />
@@ -301,8 +311,11 @@ export default function CreateForm(_: ToolProps) {
           <Button kind="ghost" small icon="delete" onClick={() => remove(selected.id)}>
             Delete field
           </Button>
-        </div>
-      ) : null}
+          </>
+        ) : (
+          <p className="muted cf-none">{boxes.length ? 'Click a field to rename it, or draw another.' : 'Draw your first field on the page below.'}</p>
+        )}
+      </div>
 
       <div className="cf-pages">
         {pages.map((pg, pi) => (
@@ -318,11 +331,12 @@ export default function CreateForm(_: ToolProps) {
               setDraft({ page: pi, x0: p.x, y0: p.y, x1: p.x, y1: p.y });
             }}
             onPointerMove={(e) => {
-              if (draft?.page !== pi) return;
+              const d = draftRef.current;
+              if (d?.page !== pi) return;
               const p = frac(e);
-              setDraft({ ...draft, x1: p.x, y1: p.y });
+              setDraft({ ...d, x1: p.x, y1: p.y });
             }}
-            onPointerUp={() => draft?.page === pi && finish(pi, pg)}
+            onPointerUp={() => draftRef.current?.page === pi && finish(pi, pg)}
             onPointerCancel={() => setDraft(null)}
           >
             <img src={pg.src} alt={`Page ${pi + 1}`} draggable={false} />
