@@ -13,6 +13,7 @@ const calc = () => import('./calc') as unknown as Promise<Mod>;
 const imgx = () => import('./imgx') as unknown as Promise<Mod>;
 const mt = () => import('./more-text') as unknown as Promise<Mod>;
 const tm = () => import('./more-time') as unknown as Promise<Mod>;
+const sp = () => import('./speed') as unknown as Promise<Mod>;
 const mw = () => import('./more-web') as unknown as Promise<Mod>;
 
 const tools: ToolMap = {
@@ -46,6 +47,8 @@ Object.assign(tools, {
   serpPreview: from(mw, 'SerpPreview'), sitemapGenerator: from(mw, 'SitemapGenerator'), schemaGenerator: from(mw, 'SchemaGenerator'), cidrCalculator: from(mw, 'CidrCalculator'), extractDomains: from(mw, 'ExtractDomains'),
   barcodeGenerator: from(mw, 'BarcodeGenerator'), textToHandwriting: from(mw, 'TextToHandwriting'), faviconGenerator: from(mw, 'FaviconGenerator'), removePdfPages: from(mw, 'RemovePdfPages'), excelViewer: from(mw, 'ExcelViewer'), screenRecorder: from(mw, 'ScreenRecorder'),
 });
+
+tools.speedTest = from(sp, 'SpeedTest');
 
 // Website only: these make a network request when you press their button.
 if (!EXT_BUILD) Object.assign(tools, { passwordBreach: from(mt, 'PasswordBreach'), myIpInfo: from(mw, 'MyIpInfo') });

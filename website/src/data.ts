@@ -171,6 +171,8 @@ export const TOOLS: Tool[] = [
   { key: 'paletteGenerator', label: 'Color palette generator', desc: 'Harmonious colors from one base color', icon: 'palette', section: 'Web' },
   { key: 'contrastChecker', label: 'Contrast checker', desc: 'Check text and background against WCAG', icon: 'contrast', section: 'Web' },
 
+  { key: 'speedTest', label: 'Internet speed test', desc: 'Download, upload and ping of your connection', icon: 'speed', section: 'Utilities' },
+
   // Calculators
   { key: 'unitConverter', label: 'Unit converter', desc: 'Length, weight, volume, area, speed, temperature and more', icon: 'straighten', section: 'Calculators' },
   { key: 'percentageCalculator', label: 'Percentage calculator', desc: 'Percent of, percent change, add and subtract', icon: 'percent', section: 'Calculators' },
@@ -281,7 +283,7 @@ export const OPEN_WITH: Record<string, string[]> = {
 
 export const toolsIn = (s: Section) => TOOLS.filter((t) => t.section === s);
 /** The tools shown first on the extension's main screen, most used first. */
-export const POPULAR = ['compressImage', 'pdfToImages', 'textCounter', 'resize', 'imageConverter', 'jsonTool', 'imagesToPdf', 'unitConverter', 'mergePdfs', 'compressPdf', 'caseConverter', 'crop'];
+export const POPULAR = ['speedTest', 'compressImage', 'pdfToImages', 'textCounter', 'resize', 'imageConverter', 'jsonTool', 'imagesToPdf', 'unitConverter', 'mergePdfs', 'compressPdf', 'caseConverter', 'crop', 'passwordGenerator'];
 
 export const toolByKey = (key: string) => TOOLS.find((t) => t.key === key);
 export const sectionOf = (key: string) => SECTIONS.find((s) => s.key === key);
