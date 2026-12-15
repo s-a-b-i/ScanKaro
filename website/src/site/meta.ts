@@ -44,6 +44,11 @@ export const SECTION_INFO: Record<Section, { name: string; short: string; blurb:
     blurb: 'QR codes, business cards and a duplicate finder for your files.',
     featured: ['createQr', 'cardMaker', 'duplicates'],
   },
+  Text: { name: 'Text tools', short: 'Text', blurb: 'Count, compare, clean, sort and convert text.', featured: ['textCounter', 'caseConverter', 'textDiff', 'findReplace'] },
+  Developer: { name: 'Developer tools', short: 'Dev', blurb: 'JSON, hashes, regex, UUIDs, timestamps, cron and CSS helpers.', featured: ['jsonTool', 'encodingTool', 'regexTester', 'hashGenerator'] },
+  Web: { name: 'Social and SEO', short: 'Web', blurb: 'Image sizes, character limits, meta tags, colors and contrast.', featured: ['socialSizes', 'metaTagGenerator', 'colorConverter', 'contrastChecker'] },
+  Fun: { name: 'Fun and tests', short: 'Fun', blurb: 'Typing and click speed tests, dice, coin flip, spinner and screen checks.', featured: ['typingSpeedTest', 'clickSpeedTest', 'diceRoller', 'spinnerWheel'] },
+  Calculators: { name: 'Calculators', short: 'Calc', blurb: 'Units, percentages, loans, dates, health and everyday sums.', featured: ['unitConverter', 'percentageCalculator', 'loanCalculator', 'mathCalculator'] },
 };
 
 /** Tabs of the "Popular tools" grid on the home page. */
@@ -51,7 +56,7 @@ export const POPULAR_TABS: { key: string; label: string; tools: string[] }[] = [
   {
     key: 'popular',
     label: 'Most used',
-    tools: ['mergePdfs', 'compressPdf', 'editPdf', 'sign', 'removeBackground', 'extractText', 'wordToPdf', 'saveAsMp3', 'scanToPdf', 'compressImage', 'trimVideo', 'pdfToImages'],
+    tools: ['compressImage', 'pdfToImages', 'textCounter', 'resize', 'imageConverter', 'jsonTool', 'imagesToPdf', 'unitConverter', 'mergePdfs', 'compressPdf', 'caseConverter', 'crop'],
   },
   {
     key: 'pdf',

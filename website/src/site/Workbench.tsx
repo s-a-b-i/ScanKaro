@@ -1,7 +1,7 @@
 // The extension's full page: no marketing, no footer, no links out. Tabs by category, the tools of the open tab
 // as a grid, and the chosen tool right under the tabs.
 import { useMemo, useState } from 'react';
-import { SECTIONS, toolByKey, TOOLS, type Section } from '../data';
+import { POPULAR, SECTIONS, toolByKey, TOOLS, type Section } from '../data';
 
 const toolsIn = (s: Section) => TOOLS.filter((t) => t.section === s);
 import { useRoute } from '../lib/router';
@@ -11,8 +11,9 @@ import ToolPage from './ToolPage';
 import '../ui.css';
 import './workbench.css';
 
-const LABEL: Partial<Record<Section, string>> = { Image: 'Photos', Music: 'Audio', Document: 'Documents' };
-const ORDER: Section[] = ['PDF', 'Scan', 'Document', 'Image', 'Video', 'Music', 'Utilities'];
+const LABEL: Partial<Record<Section | 'Popular', string>> = { Popular: 'Popular', Image: 'Photos', Music: 'Audio', Document: 'Documents', Web: 'Social & SEO', Fun: 'Fun' };
+const ORDER: (Section | 'Popular')[] = ['Popular', 'PDF', 'Scan', 'Document', 'Image', 'Video', 'Music', 'Text', 'Developer', 'Calculators', 'Web', 'Fun', 'Utilities'];
+const popularTools = () => POPULAR.map((k) => toolByKey(k)).filter((t): t is (typeof TOOLS)[number] => !!t);
 
 export default function Workbench() {
   useTheme();
@@ -20,7 +21,7 @@ export default function Workbench() {
   const [query, setQuery] = useState('');
 
   const tool = parts[0] === 'tool' ? toolByKey(parts[1]) : undefined;
-  const tab: Section = tool ? tool.section : ORDER.includes(parts[1] as Section) ? (parts[1] as Section) : 'PDF';
+  const tab: Section | 'Popular' = tool ? tool.section : ORDER.includes(parts[1] as Section) ? (parts[1] as Section) : 'Popular';
   const section = SECTIONS.find((s) => s.key === tab);
 
   const found = useMemo(() => {
@@ -51,7 +52,7 @@ export default function Workbench() {
   return (
     <div className="app wb">
       <header className="wb-bar">
-        <a className="wb-logo" href="#/tools/PDF">
+        <a className="wb-logo" href="#/tools/Popular">
           <img src="icon.png" alt="" />
           DoItAll
         </a>
@@ -100,7 +101,7 @@ export default function Workbench() {
             </div>
           </>
         ) : (
-          grid(toolsIn(tab as Section))
+          grid(tab === 'Popular' ? popularTools() : toolsIn(tab))
         )}
       </main>
       <ToastHost />

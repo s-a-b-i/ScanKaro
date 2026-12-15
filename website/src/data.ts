@@ -12,7 +12,7 @@ export const APP = {
 
 import { EXT_BUILD } from './lib/build';
 
-export type Section = 'Scan' | 'Document' | 'PDF' | 'Image' | 'Music' | 'Video' | 'Utilities';
+export type Section = 'Scan' | 'Document' | 'PDF' | 'Image' | 'Music' | 'Video' | 'Utilities' | 'Text' | 'Developer' | 'Web' | 'Calculators' | 'Fun';
 
 export type Tool = { key: string; label: string; desc: string; icon: string; section: Section; isNew?: boolean };
 
@@ -27,6 +27,11 @@ export const SECTIONS: { key: Section; title: string; icon: string; color: strin
   { key: 'Music', title: 'Music', icon: 'music_note', color: '#0d9488' },
   { key: 'Video', title: 'Video', icon: 'movie', color: '#9333ea' },
   { key: 'Utilities', title: 'Utilities', icon: 'widgets', color: '#7c3aed' },
+  { key: 'Text', title: 'Text', icon: 'text_fields', color: '#0284c7' },
+  { key: 'Developer', title: 'Developer', icon: 'code', color: '#475569' },
+  { key: 'Web', title: 'Social and SEO', icon: 'travel_explore', color: '#db2777' },
+  { key: 'Calculators', title: 'Calculators', icon: 'calculate', color: '#ca8a04' },
+  { key: 'Fun', title: 'Fun and tests', icon: 'sports_esports', color: '#e11d48' },
 ];
 
 export const TOOLS: Tool[] = [
@@ -118,6 +123,131 @@ export const TOOLS: Tool[] = [
   { key: 'cardMaker', label: 'Card maker', desc: 'Design a business card', icon: 'badge', section: 'Utilities' },
   { key: 'createQr', label: 'Create QR', desc: 'Make a QR code for a link, Wi-Fi or text', icon: 'qr_code_2', section: 'Utilities' },
   ...web([{ key: 'duplicates', label: 'Duplicates', desc: 'Find documents scanned twice', icon: 'filter_none', section: 'Utilities' }]),
+
+  // Image extras
+  { key: 'imageConverter', label: 'Image converter', desc: 'Change JPG, PNG and WebP into each other', icon: 'transform', section: 'Image' },
+  { key: 'colorPicker', label: 'Image color picker', desc: 'Click a photo to get its colors', icon: 'colorize', section: 'Image' },
+  { key: 'imageBase64', label: 'Image to Base64', desc: 'Turn an image into text, or text back into an image', icon: 'data_object', section: 'Image' },
+  { key: 'imageMetadata', label: 'Image metadata viewer', desc: 'Camera, date, size and GPS of a photo', icon: 'info', section: 'Image' },
+  { key: 'memeGenerator', label: 'Meme generator', desc: 'Put top and bottom text on a picture', icon: 'mood', section: 'Image' },
+
+  // Text
+  { key: 'textCounter', label: 'Text counter', desc: 'Words, characters, sentences and reading time', icon: 'pin', section: 'Text' },
+  { key: 'caseConverter', label: 'Case converter', desc: 'UPPER, lower, Title, camelCase, snake_case and more', icon: 'text_format', section: 'Text' },
+  { key: 'textDiff', label: 'Text diff', desc: 'See what changed between two texts', icon: 'difference', section: 'Text' },
+  { key: 'findReplace', label: 'Find and replace', desc: 'Replace words or patterns in a text', icon: 'find_replace', section: 'Text' },
+  { key: 'textSorter', label: 'Text sorter', desc: 'Sort, shuffle and reverse lines', icon: 'sort_by_alpha', section: 'Text' },
+  { key: 'duplicateLines', label: 'Duplicate line remover', desc: 'Keep each line once', icon: 'playlist_remove', section: 'Text' },
+  { key: 'whitespaceRemover', label: 'Whitespace remover', desc: 'Trim, collapse and remove spaces and empty lines', icon: 'space_bar', section: 'Text' },
+  { key: 'textCleaner', label: 'Text cleaner', desc: 'Strip HTML, links, emoji and odd characters', icon: 'cleaning_services', section: 'Text' },
+  { key: 'textReverser', label: 'Text reverser', desc: 'Reverse a text, its words or its lines', icon: 'swap_horiz', section: 'Text' },
+  { key: 'loremIpsum', label: 'Lorem ipsum generator', desc: 'Placeholder paragraphs, sentences or words', icon: 'notes', section: 'Text' },
+  { key: 'readingTime', label: 'Reading time calculator', desc: 'How long a text takes to read or say', icon: 'auto_stories', section: 'Text' },
+  { key: 'numberToWords', label: 'Number to words', desc: 'Write numbers out for cheques and invoices', icon: 'looks_one', section: 'Text' },
+
+  // Developer
+  { key: 'jsonTool', label: 'JSON tool', desc: 'Format, validate, minify and convert JSON', icon: 'data_object', section: 'Developer' },
+  { key: 'jsonTypes', label: 'JSON to TypeScript', desc: 'Make interfaces from a JSON sample', icon: 'schema', section: 'Developer' },
+  { key: 'encodingTool', label: 'Encoder and decoder', desc: 'Base64, URL, HTML entities, hex and more', icon: 'lock_open', section: 'Developer' },
+  { key: 'hashGenerator', label: 'Hash generator', desc: 'MD5, SHA-1, SHA-256 and more, for text or files', icon: 'fingerprint', section: 'Developer' },
+  { key: 'regexTester', label: 'Regex tester', desc: 'Try a pattern and see the matches live', icon: 'regular_expression', section: 'Developer' },
+  { key: 'uuidGenerator', label: 'UUID generator', desc: 'Random v4 and time-ordered v7 IDs', icon: 'key', section: 'Developer' },
+  { key: 'timestampConverter', label: 'Timestamp converter', desc: 'Unix time to dates and back', icon: 'schedule', section: 'Developer' },
+  { key: 'cronGenerator', label: 'Cron expression generator', desc: 'Build a schedule and see its next runs', icon: 'event_repeat', section: 'Developer' },
+  { key: 'cssFormatter', label: 'CSS formatter', desc: 'Beautify or minify CSS', icon: 'css', section: 'Developer' },
+  { key: 'cssGenerator', label: 'CSS generator', desc: 'Box shadows, rounded corners and gradients', icon: 'style', section: 'Developer' },
+  { key: 'flexboxGenerator', label: 'Flexbox generator', desc: 'Set the options and copy the CSS', icon: 'view_week', section: 'Developer' },
+  { key: 'gridGenerator', label: 'CSS grid generator', desc: 'Columns, rows and gaps with a live preview', icon: 'grid_view', section: 'Developer' },
+  { key: 'passwordGenerator', label: 'Password generator', desc: 'Strong passwords and passphrases', icon: 'password', section: 'Developer' },
+
+  // Social and SEO
+  { key: 'socialSizes', label: 'Social media image sizes', desc: 'The right size for every network', icon: 'aspect_ratio', section: 'Web' },
+  { key: 'socialCounter', label: 'Social character counter', desc: 'Limits for X, Instagram, LinkedIn, YouTube and SEO', icon: 'abc', section: 'Web' },
+  { key: 'youtubeTags', label: 'YouTube tag generator', desc: 'Tag ideas that fit the 500 character limit', icon: 'sell', section: 'Web' },
+  { key: 'metaTagGenerator', label: 'Meta tag generator', desc: 'Title, description, Open Graph and Twitter tags', icon: 'travel_explore', section: 'Web' },
+  { key: 'robotsGenerator', label: 'Robots.txt generator', desc: 'Allow or block crawlers, add your sitemap', icon: 'smart_toy', section: 'Web' },
+  { key: 'keywordDensity', label: 'Keyword density checker', desc: 'The words and phrases a text uses most', icon: 'bar_chart', section: 'Web' },
+  { key: 'colorConverter', label: 'Color converter', desc: 'HEX, RGB, HSL, HSV and CMYK', icon: 'colorize', section: 'Web' },
+  { key: 'paletteGenerator', label: 'Color palette generator', desc: 'Harmonious colors from one base color', icon: 'palette', section: 'Web' },
+  { key: 'contrastChecker', label: 'Contrast checker', desc: 'Check text and background against WCAG', icon: 'contrast', section: 'Web' },
+
+  // Calculators
+  { key: 'unitConverter', label: 'Unit converter', desc: 'Length, weight, volume, area, speed, temperature and more', icon: 'straighten', section: 'Calculators' },
+  { key: 'percentageCalculator', label: 'Percentage calculator', desc: 'Percent of, percent change, add and subtract', icon: 'percent', section: 'Calculators' },
+  { key: 'dateCalculator', label: 'Date calculator', desc: 'Days between dates, add days, working days', icon: 'date_range', section: 'Calculators' },
+  { key: 'ageCalculator', label: 'Age calculator', desc: 'Exact age and days to the next birthday', icon: 'cake', section: 'Calculators' },
+  { key: 'financialCalculator', label: 'Financial calculator', desc: 'Compound interest, ROI, discount and tax', icon: 'trending_up', section: 'Calculators' },
+  { key: 'loanCalculator', label: 'Loan and mortgage calculator', desc: 'Monthly payment and the full schedule', icon: 'account_balance', section: 'Calculators' },
+  { key: 'mathCalculator', label: 'Math calculator', desc: 'Scientific calculator with history', icon: 'calculate', section: 'Calculators' },
+  { key: 'statisticsCalculator', label: 'Statistics calculator', desc: 'Mean, median, mode, deviation and quartiles', icon: 'analytics', section: 'Calculators' },
+  { key: 'healthCalculator', label: 'Health calculator', desc: 'BMI, calories and healthy weight', icon: 'monitor_heart', section: 'Calculators' },
+  { key: 'romanNumerals', label: 'Roman numeral converter', desc: 'Numbers to Roman numerals and back', icon: 'format_list_numbered', section: 'Calculators' },
+  { key: 'cookingConverter', label: 'Cooking converter', desc: 'Cups, grams, spoons and oven temperatures', icon: 'skillet', section: 'Calculators' },
+  { key: 'homeImprovement', label: 'Home improvement calculator', desc: 'Paint, tiles and flooring for a room', icon: 'home_repair_service', section: 'Calculators' },
+  { key: 'gpaCalculator', label: 'GPA calculator', desc: 'Your grade point average', icon: 'school', section: 'Calculators' },
+  { key: 'zakatCalculator', label: 'Zakat calculator', desc: 'Work out zakat on your savings and gold', icon: 'volunteer_activism', section: 'Calculators' },
+  { key: 'currencyConverter', label: 'Currency converter', desc: 'Live exchange rates for 160 currencies', icon: 'currency_exchange', section: 'Calculators' },
+  { key: 'timeZoneConverter', label: 'Time zone converter', desc: 'Compare times across the world', icon: 'public', section: 'Calculators' },
+  { key: 'pomodoroTimer', label: 'Pomodoro timer', desc: 'Focus sessions with short and long breaks', icon: 'timer', section: 'Calculators' },
+  { key: 'countdownTimer', label: 'Countdown timer', desc: 'Count down to a date or run a timer', icon: 'hourglass_top', section: 'Calculators' },
+
+  // More tools
+  { key: 'markdownPreview', label: 'Markdown preview', desc: 'Write Markdown and see it rendered', icon: 'markdown', section: 'Text' },
+  { key: 'markdownToHtml', label: 'Markdown to HTML', desc: 'Turn Markdown into HTML code', icon: 'html', section: 'Text' },
+  { key: 'textToSlug', label: 'Text to slug', desc: 'Clean URL slugs from titles', icon: 'link', section: 'Text' },
+  { key: 'removeHtmlTags', label: 'Remove HTML tags', desc: 'Strip tags and keep the text', icon: 'code_off', section: 'Text' },
+  { key: 'readabilityScore', label: 'Readability score checker', desc: 'Flesch score and grade level of your writing', icon: 'auto_stories', section: 'Text' },
+  { key: 'textToBinary', label: 'Text to binary', desc: 'Text to binary and back', icon: 'memory', section: 'Text' },
+  { key: 'morseCode', label: 'Morse code translator', desc: 'Text to Morse with sound, and back', icon: 'graphic_eq', section: 'Text' },
+  { key: 'asciiArt', label: 'ASCII art generator', desc: 'Big block letters from text', icon: 'text_fields', section: 'Text' },
+  { key: 'anagramFinder', label: 'Anagram finder', desc: 'Check anagrams or list all arrangements', icon: 'shuffle', section: 'Text' },
+  { key: 'palindromeChecker', label: 'Palindrome checker', desc: 'Does it read the same both ways?', icon: 'repeat', section: 'Text' },
+  { key: 'charFrequency', label: 'Character frequency analyzer', desc: 'How often each character appears', icon: 'bar_chart', section: 'Text' },
+  { key: 'coverLetter', label: 'Cover letter generator', desc: 'Fill in the blanks and get a letter', icon: 'mail', section: 'Text' },
+  { key: 'jwtDecoder', label: 'JWT decoder', desc: 'Read the header and payload of a token', icon: 'vpn_key', section: 'Developer' },
+  { key: 'htmlPreview', label: 'HTML preview', desc: 'Write HTML and see it live', icon: 'preview', section: 'Developer' },
+  { key: 'curlConverter', label: 'cURL converter', desc: 'cURL to fetch, Axios, Python or PHP', icon: 'terminal', section: 'Developer' },
+  { key: 'harViewer', label: 'HAR file viewer', desc: 'Look through a recorded network log', icon: 'lan', section: 'Developer' },
+  { key: 'jsonSchema', label: 'JSON Schema validator', desc: 'Check JSON against a schema', icon: 'rule', section: 'Developer' },
+  { key: 'codeMinifier', label: 'Code minifier', desc: 'Minify CSS, HTML, JSON and simple JavaScript', icon: 'compress', section: 'Developer' },
+  { key: 'hexViewer', label: 'Hex viewer', desc: 'See the bytes of any file', icon: 'hexagon', section: 'Developer' },
+  { key: 'unicodeConverter', label: 'Unicode converter', desc: 'Code points, UTF-8 bytes and escapes', icon: 'translate', section: 'Developer' },
+  { key: 'asciiTable', label: 'ASCII table', desc: 'Every ASCII code with its meaning', icon: 'table_chart', section: 'Developer' },
+  { key: 'cspGenerator', label: 'CSP header generator', desc: 'Build a Content-Security-Policy', icon: 'security', section: 'Developer' },
+  ...web([{ key: 'passwordBreach', label: 'Password breach checker', desc: 'See if a password appeared in a leak', icon: 'shield', section: 'Developer' }]),
+  { key: 'serpPreview', label: 'Google SERP preview', desc: 'How your page looks in search results', icon: 'search', section: 'Web' },
+  { key: 'sitemapGenerator', label: 'Sitemap generator', desc: 'Make sitemap.xml from a list of pages', icon: 'account_tree', section: 'Web' },
+  { key: 'schemaGenerator', label: 'Schema markup generator', desc: 'JSON-LD for articles, products, FAQs and more', icon: 'data_object', section: 'Web' },
+  { key: 'cidrCalculator', label: 'CIDR and subnet calculator', desc: 'Network, range and hosts for an IP block', icon: 'lan', section: 'Web' },
+  { key: 'extractDomains', label: 'Extract domains and links', desc: 'Pull domains, links or emails out of text', icon: 'dns', section: 'Web' },
+  ...web([{ key: 'myIpInfo', label: 'My IP and browser info', desc: 'Your address, browser, screen and connection', icon: 'travel_explore', section: 'Web' }]),
+  { key: 'barcodeGenerator', label: 'Barcode generator', desc: 'Code 128 and EAN-13 barcodes as PNG', icon: 'barcode', section: 'Image' },
+  { key: 'textToHandwriting', label: 'Text to handwriting', desc: 'Make handwritten-looking pages', icon: 'draw', section: 'Image' },
+  { key: 'faviconGenerator', label: 'Favicon generator', desc: 'All icon sizes and the HTML from one image', icon: 'star', section: 'Image' },
+  { key: 'removePdfPages', label: 'Remove PDF pages', desc: 'Delete the pages you do not want', icon: 'delete', section: 'PDF' },
+  { key: 'excelViewer', label: 'Excel and CSV viewer', desc: 'Open a spreadsheet and save sheets as CSV', icon: 'table_view', section: 'Document' },
+  { key: 'screenRecorder', label: 'Screen recorder', desc: 'Record your screen, a window or a tab', icon: 'screen_record', section: 'Video' },
+  { key: 'stopwatch', label: 'Stopwatch', desc: 'With laps', icon: 'timer', section: 'Calculators' },
+  { key: 'worldClock', label: 'World clock', desc: 'The time in cities around the world', icon: 'schedule', section: 'Calculators' },
+  { key: 'workHours', label: 'Work hours calculator', desc: 'Weekly hours and pay from start and end times', icon: 'work_history', section: 'Calculators' },
+  { key: 'hijriConverter', label: 'Hijri and Gregorian converter', desc: 'Convert dates between the two calendars', icon: 'calendar_month', section: 'Calculators' },
+  { key: 'sleepCalculator', label: 'Sleep time calculator', desc: 'When to sleep or wake in 90 minute cycles', icon: 'bedtime', section: 'Calculators' },
+  { key: 'availabilityFinder', label: 'Availability finder', desc: 'Find the time everyone is free', icon: 'event_available', section: 'Calculators' },
+  { key: 'cagrCalculator', label: 'CAGR calculator', desc: 'Yearly growth rate of an investment', icon: 'trending_up', section: 'Calculators' },
+  { key: 'stockProfit', label: 'Stock profit calculator', desc: 'Profit, return and break-even of a trade', icon: 'show_chart', section: 'Calculators' },
+  { key: 'stockAverage', label: 'Stock average calculator', desc: 'Average price across several buys', icon: 'stacked_line_chart', section: 'Calculators' },
+  { key: 'debtSnowball', label: 'Debt snowball calculator', desc: 'A plan to pay off several debts', icon: 'account_balance_wallet', section: 'Calculators' },
+  { key: 'ibanValidator', label: 'IBAN validator', desc: 'Check an IBAN for typing mistakes', icon: 'credit_card', section: 'Calculators' },
+  { key: 'creditCardValidator', label: 'Credit card validator', desc: 'Luhn check and card type', icon: 'credit_score', section: 'Calculators' },
+  { key: 'typingTime', label: 'Typing time calculator', desc: 'How long a text takes to type', icon: 'keyboard', section: 'Calculators' },
+  { key: 'numberBase', label: 'Number base converter', desc: 'Binary, octal, decimal, hex and more', icon: 'pin', section: 'Calculators' },
+  { key: 'typingSpeedTest', label: 'Typing speed test', desc: 'Your words per minute and accuracy', icon: 'keyboard', section: 'Fun' },
+  { key: 'clickSpeedTest', label: 'Click speed test', desc: 'Clicks per second', icon: 'mouse', section: 'Fun' },
+  { key: 'keyboardTester', label: 'Keyboard key tester', desc: 'See which keys your keyboard sends', icon: 'keyboard_alt', section: 'Fun' },
+  { key: 'diceRoller', label: 'Dice roller', desc: 'Roll one or many dice', icon: 'casino', section: 'Fun' },
+  { key: 'coinFlip', label: 'Coin flip', desc: 'Heads or tails', icon: 'monetization_on', section: 'Fun' },
+  { key: 'spinnerWheel', label: 'Spinner wheel', desc: 'Spin to choose from your list', icon: 'autorenew', section: 'Fun' },
+  { key: 'deadPixelTest', label: 'Dead pixel test', desc: 'Check your screen with solid colors', icon: 'monitor', section: 'Fun' },
 ];
 
 export const SCAN_MODES = [
@@ -150,5 +280,8 @@ export const OPEN_WITH: Record<string, string[]> = {
 
 
 export const toolsIn = (s: Section) => TOOLS.filter((t) => t.section === s);
+/** The tools shown first on the extension's main screen, most used first. */
+export const POPULAR = ['compressImage', 'pdfToImages', 'textCounter', 'resize', 'imageConverter', 'jsonTool', 'imagesToPdf', 'unitConverter', 'mergePdfs', 'compressPdf', 'caseConverter', 'crop'];
+
 export const toolByKey = (key: string) => TOOLS.find((t) => t.key === key);
 export const sectionOf = (key: string) => SECTIONS.find((s) => s.key === key);
