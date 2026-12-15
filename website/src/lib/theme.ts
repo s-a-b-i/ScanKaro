@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { EXT_BUILD } from './build';
 
 export type ThemePref = 'system' | 'light' | 'dark';
 const KEY = 'theme';
@@ -10,6 +11,7 @@ export function getThemePref(): ThemePref {
 }
 
 export function resolvedTheme(pref = getThemePref()): 'light' | 'dark' {
+  if (EXT_BUILD) return 'light'; // the extension is light only
   if (pref !== 'system') return pref;
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }

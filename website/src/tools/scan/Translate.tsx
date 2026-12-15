@@ -1,5 +1,6 @@
 // Shared by Translate photo and Translate doc: OCR, then translate, side by side.
 import { useEffect, useState } from 'react';
+import { EXT_BUILD } from '../../lib/build';
 import type { Tool } from '../../data';
 import { Busy, Button, Field, FileList, FilePicker, Note, Panel, Result, Segmented, useInitialFiles, useTask, type PickedFile } from '../../lib/ui';
 import { baseName } from '../../lib/download';
@@ -132,7 +133,7 @@ export default function Translate({ tool, source }: { tool: Tool; source: 'photo
                 ])
               }
             >
-              Save to Files
+              {EXT_BUILD ? 'Save' : 'Save to Files'}
             </Button>
           </div>
           {!onDevice ? <p className="muted sk-small">Translation uses an online service for this language pair.</p> : null}

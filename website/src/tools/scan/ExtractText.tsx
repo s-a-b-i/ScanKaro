@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { EXT_BUILD } from '../../lib/build';
 import type { ToolProps } from '../types';
 import { Busy, Button, FileList, FilePicker, Note, Panel, Result, useInitialFiles, useTask, type PickedFile } from '../../lib/ui';
 import { baseName } from '../../lib/download';
@@ -65,7 +66,7 @@ export default function ExtractText({ tool }: ToolProps) {
           <TextBox value={text} onChange={setText} name={name} rows={16} />
           <div className="sk-row wrap" style={{ marginTop: 8 }}>
             <Button icon="save" onClick={() => setSaved([{ name, blob: textBlob(text) }])} disabled={!text.trim()}>
-              Save to Files
+              {EXT_BUILD ? 'Save' : 'Save to Files'}
             </Button>
           </div>
         </Panel>

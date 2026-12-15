@@ -1,13 +1,12 @@
 // Create a fillable PDF: draw text boxes, checkboxes and dropdowns on any PDF, then save it as a real form
 // (AcroForm) that can be filled in DoItAll, Acrobat and other readers.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PDFDocument, pdfBlob, renderPages } from '../../lib/pdf';
 import { baseName } from '../../lib/download';
 import { go } from '../../lib/router';
 import { Busy, Button, FilePicker, Icon, Note, Result, useInitialFiles, useTask, type PickedFile } from '../../lib/ui';
 import type { ToolProps } from '../types';
 import './createform.css';
-import { useEffect } from 'react';
 
 type Kind = 'text' | 'multiline' | 'check' | 'choice';
 type Box = { id: number; page: number; kind: Kind; name: string; options: string; x: number; y: number; w: number; h: number };
@@ -99,6 +98,91 @@ export default function CreateForm(_: ToolProps) {
     setSel(null);
   };
   const selected = boxes.find((b) => b.id === sel) ?? null;
+
+  // Moving and resizing: pointer events on a field or one of its handles, tracked on the window so the drag keeps
+  // going when the pointer leaves the page.
+  type Mode = 'move' | 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+  const drag = useRef<{ id: number; mode: Mode; x: number; y: number; box: Box; w: number; h: number; pw: number; ph: number } | null>(null);
+  const MIN_PX = 14;
+
+  const startDrag = (e: React.PointerEvent, b: Box, mode: Mode) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const page = (e.currentTarget as HTMLElement).closest('.cf-page') as HTMLElement;
+    const r = page.getBoundingClientRect();
+    drag.current = { id: b.id, mode, x: e.clientX, y: e.clientY, box: { ...b }, w: r.width, h: r.height, pw: pages[b.page].w, ph: pages[b.page].h };
+    setSel(b.id);
+  };
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const d = drag.current;
+      if (!d) return;
+      const dx = (e.clientX - d.x) / d.w;
+      const dy = (e.clientY - d.y) / d.h;
+      const minW = MIN_PX / d.w;
+      const minH = MIN_PX / d.h;
+      let { x, y, w, h } = d.box;
+      if (d.mode === 'move') {
+        x = Math.min(1 - w, Math.max(0, x + dx));
+        y = Math.min(1 - h, Math.max(0, y + dy));
+      } else {
+        const right = x + w;
+        const bottom = y + h;
+        if (d.mode.includes('e')) w = Math.min(1 - x, Math.max(minW, w + dx));
+        if (d.mode.includes('s')) h = Math.min(1 - y, Math.max(minH, h + dy));
+        if (d.mode.includes('w')) {
+          x = Math.min(right - minW, Math.max(0, x + dx));
+          w = right - x;
+        }
+        if (d.mode.includes('n')) {
+          y = Math.min(bottom - minH, Math.max(0, y + dy));
+          h = bottom - y;
+        }
+      }
+      setBoxes((l) => l.map((b) => (b.id === d.id ? { ...b, x, y, w, h } : b)));
+    };
+    const up = () => {
+      drag.current = null;
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, []);
+
+  // Keyboard: Delete removes the selected field, arrows nudge it.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (sel == null) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, select')) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        setBoxes((l) => l.filter((b) => b.id !== sel));
+        setSel(null);
+      } else if (e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        const step = e.shiftKey ? 0.01 : 0.002;
+        setBoxes((l) =>
+          l.map((b) =>
+            b.id !== sel
+              ? b
+              : {
+                  ...b,
+                  x: Math.min(1 - b.w, Math.max(0, b.x + (e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0))),
+                  y: Math.min(1 - b.h, Math.max(0, b.y + (e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0))),
+                },
+          ),
+        );
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [sel]);
 
   const save = () =>
     file &&
@@ -198,7 +282,7 @@ export default function CreateForm(_: ToolProps) {
         </div>
       </div>
       <Note icon="info">
-        Pick a field type, then drag on the page to draw it (or click to drop one at the default size). Click a field to rename or delete it.
+        Pick a field type, then drag on the page to draw it (or click to drop one at the default size). Drag a field to move it, pull its handles to resize, and press the ✕ to remove it.
       </Note>
       <Busy task={task} />
 
@@ -245,16 +329,39 @@ export default function CreateForm(_: ToolProps) {
             {boxes
               .filter((b) => b.page === pi)
               .map((b) => (
-                <button
+                <div
                   key={b.id}
                   className={`cf-box cf-${b.kind}${sel === b.id ? ' on' : ''}`}
                   style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` }}
-                  title={b.name}
+                  title={`${b.name}: drag to move`}
+                  role="group"
                   aria-label={`${b.name}, ${b.kind}`}
-                  onClick={() => setSel(b.id)}
+                  tabIndex={0}
+                  onPointerDown={(e) => startDrag(e, b, 'move')}
+                  onFocus={() => setSel(b.id)}
                 >
                   <span>{b.name}</span>
-                </button>
+                  {sel === b.id ? (
+                    <>
+                      {(['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const).map((m) => (
+                        <i key={m} className={`cf-h cf-h-${m}`} onPointerDown={(e) => startDrag(e, b, m)} />
+                      ))}
+                      <button
+                        type="button"
+                        className="cf-x"
+                        aria-label={`Remove ${b.name}`}
+                        title="Remove"
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          remove(b.id);
+                        }}
+                      >
+                        <Icon name="close" />
+                      </button>
+                    </>
+                  ) : null}
+                </div>
               ))}
             {draft?.page === pi ? (
               <div

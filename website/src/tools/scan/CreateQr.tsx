@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { EXT_BUILD } from '../../lib/build';
 import QRCode from 'qrcode';
 import type { ToolProps } from '../types';
 import { Busy, Button, Field, Note, Panel, Range, Result, Segmented, useTask, type PickedFile } from '../../lib/ui';
@@ -236,7 +237,7 @@ export default function CreateQr({ tool }: ToolProps) {
                 }, 'Saving…')
               }
             >
-              Save to Files
+              {EXT_BUILD ? 'Save' : 'Save to Files'}
             </Button>
           </div>
           <Busy task={task} />

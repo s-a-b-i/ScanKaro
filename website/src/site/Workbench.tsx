@@ -15,7 +15,7 @@ const LABEL: Partial<Record<Section, string>> = { Image: 'Photos', Music: 'Audio
 const ORDER: Section[] = ['PDF', 'Scan', 'Document', 'Image', 'Video', 'Music', 'Utilities'];
 
 export default function Workbench() {
-  const [, theme, setTheme] = useTheme();
+  useTheme();
   const { parts } = useRoute();
   const [query, setQuery] = useState('');
 
@@ -67,9 +67,6 @@ export default function Workbench() {
             <Icon name="search" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tools" aria-label="Search tools" />
           </label>
-          <button className="wb-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label="Switch theme">
-            <Icon name={theme === 'dark' ? 'light_mode' : 'dark_mode'} />
-          </button>
         </div>
       </header>
 

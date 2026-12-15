@@ -48,7 +48,8 @@ let html = readFileSync(indexPath, 'utf8');
 let n = 0;
 html = html.replace(/<script>([\s\S]*?)<\/script>/g, (_, code) => {
   const name = `inline-${++n}.js`;
-  writeFileSync(join(DIST, 'app', name), code.trim() + '\n');
+  // The site's guard would pick a dark theme from the system; the extension is light only.
+  writeFileSync(join(DIST, 'app', name), "document.documentElement.dataset.theme = 'light';\n");
   return `<script src="./${name}"></script>`;
 });
 writeFileSync(indexPath, html);
