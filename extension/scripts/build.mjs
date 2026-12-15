@@ -3,6 +3,7 @@
 //
 //   cd extension && npm run build      then in Chrome: chrome://extensions > Developer mode > Load unpacked > extension/dist
 //
+// VITE_EXTENSION=1 removes the site-only code (video downloader, song and video search, players, My files) from the bundle.
 // The website must have its dependencies installed (cd ../website && npm ci). Nothing here needs its own npm install.
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = resolve(ROOT, '..', 'website');
 const DIST = join(ROOT, 'dist');
 const CACHE = join(ROOT, '.cache');
-const SERVICE = process.env.VITE_DOWNLOADER_URL || 'https://scankaro.onrender.com';
 const FFMPEG_CORE = '0.12.10';
 const req = createRequire(join(WEB, 'package.json'));
 const step = (m) => console.log(`\n> ${m}`);
@@ -26,7 +26,7 @@ mkdirSync(DIST, { recursive: true });
 // 1. The tool list for the popup, address bar and right-click menu, taken from the website's own data.ts.
 step('Tool list');
 const esbuild = req('esbuild');
-const bundled = await esbuild.build({ entryPoints: [join(WEB, 'src', 'data.ts')], bundle: true, format: 'esm', write: false, logLevel: 'silent' });
+const bundled = await esbuild.build({ entryPoints: [join(WEB, 'src', 'data.ts')], bundle: true, format: 'esm', write: false, logLevel: 'silent', define: { 'import.meta.env.VITE_EXTENSION': '"1"' } });
 const mod = await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'));
 const tools = mod.TOOLS.map(({ key, label, desc, icon, section, isNew }) => ({ key, label, desc, icon, section, ...(isNew ? { isNew: true } : {}) }));
 writeFileSync(join(DIST, 'tools.json'), JSON.stringify(tools));
@@ -36,7 +36,7 @@ console.log(`  ${tools.length} tools`);
 step('Website');
 const vite = spawnSync('npx', ['vite', 'build', '--outDir', join(DIST, 'app'), '--emptyOutDir'], {
   cwd: WEB,
-  env: { ...process.env, VITE_DOWNLOADER_URL: SERVICE },
+  env: { ...process.env, VITE_EXTENSION: '1' },
   stdio: 'inherit',
   shell: true,
 });

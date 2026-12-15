@@ -1,4 +1,4 @@
-// DoItAll popup: three tabs. "This page" works on the open tab, "Tools" opens any tool in the workbench, "Find" searches songs and videos.
+// DoItAll popup: two tabs. "This page" works on the open tab, "Tools" opens any tool in the workbench.
 import { $, h, icon } from './dom.js';
 import { renderPage } from './page.js';
 
@@ -35,34 +35,6 @@ function renderTools() {
   input.focus();
 }
 
-// ---------------------------------------------------------------- Find tab
-function renderFind() {
-  panel.replaceChildren();
-  let mode = 'songs';
-  const MODES = { songs: ['Songs', 'Search any song or artist, see the artwork, play it and save as MP3', ['Arijit Singh', 'Atif Aslam', 'Coke Studio', 'Lofi beats']], videos: ['Videos', 'Search and watch in a proper player, then save it', ['Cricket highlights', 'Cooking recipes', 'Documentary']], link: ['Save a link', 'Paste a YouTube, Instagram, TikTok, Facebook, X or Vimeo link', []] };
-  const input = h('input', { type: 'search', 'aria-label': 'Search' });
-  const help = h('p.find-help');
-  const chips = h('div.chips');
-  const go = (text = input.value) => {
-    const q = text.trim();
-    if (!q) return;
-    const enc = encodeURIComponent(q);
-    if (mode === 'link' || /^https?:\/\//i.test(q)) return openWorkbench(`/tool/videoDownloader?url=${enc}`);
-    return openWorkbench(`/tool/${mode === 'songs' ? 'findSongs' : 'watchVideos'}?q=${enc}`);
-  };
-  const seg = h('div.seg');
-  const draw = () => {
-    seg.replaceChildren(...Object.entries(MODES).map(([k, [label]]) => h('button' + (k === mode ? '.on' : ''), { type: 'button', onclick: () => { mode = k; draw(); input.focus(); } }, label)));
-    input.placeholder = mode === 'link' ? 'https://…' : mode === 'songs' ? 'Song or artist' : 'What do you want to watch?';
-    help.textContent = MODES[mode][1];
-    chips.replaceChildren(...MODES[mode][2].map((c) => h('button.chip', { type: 'button', onclick: () => go(c) }, c)));
-  };
-  input.addEventListener('keydown', (e) => e.key === 'Enter' && go());
-  panel.append(seg, h('label.search', {}, icon('search'), input), h('button.btn.big', { type: 'button', style: 'margin-top:10px', onclick: () => go() }, mode === 'link' ? 'Check link' : 'Search'), help, chips);
-  draw();
-  input.focus();
-}
-
 // ---------------------------------------------------------------- shell
 async function show(tab) {
   current = tab;
@@ -72,9 +44,8 @@ async function show(tab) {
     b.setAttribute('aria-selected', String(on));
   });
   chrome.storage.local.set({ tab });
-  if (tab === 'page') await renderPage(panel, openWorkbench);
-  else if (tab === 'tools') renderTools();
-  else renderFind();
+  if (tab === 'page') await renderPage(panel);
+  else renderTools();
 }
 
 document.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab)));

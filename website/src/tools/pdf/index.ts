@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import type { ToolMap } from '../types';
+import { EXT_BUILD } from '../../lib/build';
 
 // key (Tool.key in src/data.ts) -> lazy component.
 const tools: ToolMap = {
@@ -22,10 +23,14 @@ const tools: ToolMap = {
   lockPdf: lazy(() => import('./LockPdf')),
   unlockPdf: lazy(() => import('./UnlockPdf')),
   searchablePdf: lazy(() => import('./SearchablePdf')),
-  openPdf: lazy(() => import('./OpenPdf')),
-  importPdf: lazy(() => import('./ImportPdf')),
   editInfo: lazy(() => import('./EditInfo')),
   pdfDetails: lazy(() => import('./PdfDetails')),
 };
+
+// Website only: they keep a copy in the site's Files library.
+if (!EXT_BUILD) {
+  tools.openPdf = lazy(() => import('./OpenPdf'));
+  tools.importPdf = lazy(() => import('./ImportPdf'));
+}
 
 export default tools;

@@ -1,6 +1,7 @@
 // Shared UI for every screen and tool. Styles: src/app/app.css.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { download, share } from './download';
+import { EXT_BUILD } from './build';
 import { addFile, formatSize, getFile, kindOf, listFiles, type StoredFile } from './store';
 import { go, useRoute } from './router';
 import { BrandLoader } from './loaders';
@@ -278,9 +279,11 @@ export function FilePicker({
           <Button icon="folder_open" onClick={() => input.current?.click()}>
             From device
           </Button>
-          <Button icon="folder" kind="ghost" onClick={() => setFromFiles(true)}>
-            From Files
-          </Button>
+          {EXT_BUILD ? null : (
+            <Button icon="folder" kind="ghost" onClick={() => setFromFiles(true)}>
+              From Files
+            </Button>
+          )}
         </div>
         <input
           ref={input}
@@ -294,7 +297,7 @@ export function FilePicker({
           }}
         />
       </div>
-      {fromFiles ? (
+      {fromFiles && !EXT_BUILD ? (
         <StoredFilePicker
           accept={accept}
           multiple={multiple}
@@ -426,7 +429,14 @@ export function Result({
   const [saved, setSaved] = useState<Record<number, string>>({});
   const did = useRef(false);
   useEffect(() => {
-    if (!save || did.current || !files.length) return;
+    if (did.current || !files.length) return;
+    // The extension has no Files library: finished files go straight to the Downloads folder.
+    if (EXT_BUILD) {
+      did.current = true;
+      files.forEach((f, i) => setTimeout(() => download(f.blob, f.name), i * 300));
+      return;
+    }
+    if (!save) return;
     did.current = true;
     void (async () => {
       const ids: Record<number, string> = {};
@@ -440,7 +450,7 @@ export function Result({
       <div className="result-head">
         <Icon name="check_circle" />
         <strong>{title}</strong>
-        {save ? <span className="muted">Saved to Files</span> : null}
+        {EXT_BUILD ? <span className="muted">Saved to Downloads</span> : save ? <span className="muted">Saved to Files</span> : null}
       </div>
       {files.length > 1 ? (
         <div className="result-all">
@@ -476,7 +486,7 @@ function ResultRow({ file, savedId }: { file: PickedFile; savedId?: string }) {
         <Button small icon="download" onClick={() => download(file.blob, file.name)}>
           Download
         </Button>
-        {savedId ? (
+        {savedId && !EXT_BUILD ? (
           <button className="icon-btn" title="Show in Files" onClick={() => go(`/files?show=${savedId}`)}>
             <Icon name="folder_open" />
           </button>

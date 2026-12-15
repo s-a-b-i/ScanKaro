@@ -1,11 +1,12 @@
 // The extension's full page: no marketing, no footer, no links out. Tabs by category, the tools of the open tab
 // as a grid, and the chosen tool right under the tabs.
 import { useMemo, useState } from 'react';
-import { SECTIONS, toolByKey, toolsIn, TOOLS, type Section } from '../data';
+import { SECTIONS, toolByKey, TOOLS, type Section } from '../data';
+
+const toolsIn = (s: Section) => TOOLS.filter((t) => t.section === s);
 import { useRoute } from '../lib/router';
 import { useTheme } from '../lib/theme';
 import { Icon, ToastHost } from '../lib/ui';
-import Files from './Files';
 import ToolPage from './ToolPage';
 import '../ui.css';
 import './workbench.css';
@@ -19,8 +20,7 @@ export default function Workbench() {
   const [query, setQuery] = useState('');
 
   const tool = parts[0] === 'tool' ? toolByKey(parts[1]) : undefined;
-  const files = parts[0] === 'files';
-  const tab: Section | 'files' = files ? 'files' : tool ? tool.section : ORDER.includes(parts[1] as Section) ? (parts[1] as Section) : 'PDF';
+  const tab: Section = tool ? tool.section : ORDER.includes(parts[1] as Section) ? (parts[1] as Section) : 'PDF';
   const section = SECTIONS.find((s) => s.key === tab);
 
   const found = useMemo(() => {
@@ -61,9 +61,6 @@ export default function Workbench() {
               {LABEL[s] ?? s}
             </a>
           ))}
-          <a role="tab" aria-selected={tab === 'files' && !found} className={tab === 'files' && !found ? 'on' : ''} href="#/files" onClick={() => setQuery('')}>
-            My files
-          </a>
         </nav>
         <div className="wb-end">
           <label className="wb-search">
@@ -79,8 +76,6 @@ export default function Workbench() {
       <main className="wb-body">
         {found ? (
           found.length ? grid(found) : <p className="wb-empty">No tool matches “{query}”.</p>
-        ) : files ? (
-          <Files />
         ) : tool ? (
           <>
             <div className="wb-head">

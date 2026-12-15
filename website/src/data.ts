@@ -10,9 +10,14 @@ export const APP = {
   privacyPolicyUrl: 'https://gist.github.com/extbeacon/ff89f3f21d71f284e60f7d65cacf056d',
 };
 
+import { EXT_BUILD } from './lib/build';
+
 export type Section = 'Scan' | 'Document' | 'PDF' | 'Image' | 'Music' | 'Video' | 'Utilities';
 
 export type Tool = { key: string; label: string; desc: string; icon: string; section: Section; isNew?: boolean };
+
+/** Website-only tools (players, downloaders): left out of the extension build. */
+const web = (t: Tool[]): Tool[] => (EXT_BUILD ? [] : t);
 
 export const SECTIONS: { key: Section; title: string; icon: string; color: string }[] = [
   { key: 'Scan', title: 'Scan', icon: 'document_scanner', color: '#2563eb' },
@@ -85,16 +90,16 @@ export const TOOLS: Tool[] = [
   { key: 'toWebp', label: 'To WebP', desc: 'Convert images to WebP, small and sharp', icon: 'image', section: 'Image' },
 
   // Music
-  { key: 'findSongs', label: 'Find songs', desc: 'Search any song, see the artwork, play it and save as MP3', icon: 'search', section: 'Music', isNew: true },
-  { key: 'songPlayer', label: 'Song player', desc: 'Play your songs with a queue, repeat and skip', icon: 'play_circle', section: 'Music' },
+  ...web([{ key: 'findSongs', label: 'Find songs', desc: 'Search any song, see the artwork, play it and save as MP3', icon: 'search', section: 'Music', isNew: true }]),
+  ...web([{ key: 'songPlayer', label: 'Song player', desc: 'Play your songs with a queue, repeat and skip', icon: 'play_circle', section: 'Music' }]),
   { key: 'saveAsMp3', label: 'Save as MP3', desc: 'Keep a song on your phone to play offline', icon: 'library_music', section: 'Music' },
   { key: 'trimAudio', label: 'Trim audio', desc: 'Cut a song or recording to the part you want', icon: 'content_cut', section: 'Music' },
   { key: 'joinAudio', label: 'Join audio', desc: 'Put several audio files into one', icon: 'merge', section: 'Music' },
   { key: 'audioSpeed', label: 'Audio speed', desc: 'Play audio faster or slower and save it', icon: 'speed', section: 'Music' },
 
   // Video
-  { key: 'watchVideos', label: 'Watch videos', desc: 'Search or paste a link and watch in a proper player', icon: 'smart_display', section: 'Video', isNew: true },
-  { key: 'videoPlayer', label: 'Video player', desc: 'Play videos from your files with speed, loop and full screen', icon: 'play_circle', section: 'Video' },
+  ...web([{ key: 'watchVideos', label: 'Watch videos', desc: 'Search or paste a link and watch in a proper player', icon: 'smart_display', section: 'Video', isNew: true }]),
+  ...web([{ key: 'videoPlayer', label: 'Video player', desc: 'Play videos from your files with speed, loop and full screen', icon: 'play_circle', section: 'Video' }]),
   { key: 'videoToAudio', label: 'Video to audio', desc: 'Save the sound of a video as M4A', icon: 'audio_file', section: 'Video' },
   { key: 'compressVideo', label: 'Compress video', desc: 'Make a video smaller to send', icon: 'compress', section: 'Video' },
   { key: 'trimVideo', label: 'Trim video', desc: 'Keep only the part you want', icon: 'content_cut', section: 'Video' },
@@ -106,13 +111,13 @@ export const TOOLS: Tool[] = [
   { key: 'changeResolution', label: 'Change resolution', desc: 'Save a video at 1080p, 720p or smaller', icon: 'hd', section: 'Video' },
   { key: 'videoThumbnail', label: 'Video thumbnail', desc: 'Save any frame as a picture', icon: 'photo_camera', section: 'Video' },
 
-  { key: 'videoDownloader', label: 'Video downloader', desc: 'Paste a link and save the video', icon: 'download', section: 'Video' },
+  ...web([{ key: 'videoDownloader', label: 'Video downloader', desc: 'Paste a link and save the video', icon: 'download', section: 'Video' }]),
 
 
   // Utilities
   { key: 'cardMaker', label: 'Card maker', desc: 'Design a business card', icon: 'badge', section: 'Utilities' },
   { key: 'createQr', label: 'Create QR', desc: 'Make a QR code for a link, Wi-Fi or text', icon: 'qr_code_2', section: 'Utilities' },
-  { key: 'duplicates', label: 'Duplicates', desc: 'Find documents scanned twice', icon: 'filter_none', section: 'Utilities' },
+  ...web([{ key: 'duplicates', label: 'Duplicates', desc: 'Find documents scanned twice', icon: 'filter_none', section: 'Utilities' }]),
 ];
 
 export const SCAN_MODES = [

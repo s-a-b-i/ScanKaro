@@ -33,32 +33,12 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({ id: 'open-full', title: 'Open the workbench', contexts: ['action'] });
   chrome.contextMenus.create({ id: 'open-tools', title: 'All tools', contexts: ['action'] });
-  chrome.contextMenus.create({ id: 'open-files', title: 'My files', contexts: ['action'] });
-  chrome.contextMenus.create({ id: 'dl-link', title: 'Save video or audio with DoItAll', contexts: ['link', 'video', 'audio'] });
-  chrome.contextMenus.create({ id: 'dl-page', title: 'Save this page’s video or audio with DoItAll', contexts: ['page'], documentUrlPatterns: ['https://*/*', 'http://*/*'] });
-  chrome.contextMenus.create({ id: 'songs', title: 'Find songs for “%s”', contexts: ['selection'] });
-  chrome.contextMenus.create({ id: 'videos', title: 'Watch videos for “%s”', contexts: ['selection'] });
   if (details.reason === 'install') await openApp('/');
 });
 
 chrome.contextMenus.onClicked.addListener((info) => {
-  const enc = encodeURIComponent;
-  switch (info.menuItemId) {
-    case 'open-full':
-      return openApp('/');
-    case 'open-tools':
-      return openApp('/tools/PDF');
-    case 'open-files':
-      return openApp('/files');
-    case 'dl-link':
-      return openApp(`/tool/videoDownloader?url=${enc(info.linkUrl || info.srcUrl || info.pageUrl || '')}`);
-    case 'dl-page':
-      return openApp(`/tool/videoDownloader?url=${enc(info.pageUrl || '')}`);
-    case 'songs':
-      return openApp(`/tool/findSongs?q=${enc(info.selectionText || '')}`);
-    case 'videos':
-      return openApp(`/tool/watchVideos?q=${enc(info.selectionText || '')}`);
-  }
+  if (info.menuItemId === 'open-full') return openApp('/');
+  if (info.menuItemId === 'open-tools') return openApp('/tools/PDF');
 });
 
 chrome.commands.onCommand.addListener((command) => {
@@ -117,18 +97,13 @@ async function fullShot({ tabId, windowId, host }) {
 }
 
 // ---------------------------------------------------------------- address bar: type "doitall merge pdf"
-chrome.omnibox.setDefaultSuggestion({ description: 'Type a tool name, like <match>merge pdf</match>, or <match>songs tum hi ho</match>' });
+chrome.omnibox.setDefaultSuggestion({ description: 'Type a tool name, like <match>merge pdf</match> or <match>compress image</match>' });
 
 chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
   const q = text.trim().toLowerCase();
   const tools = await loadTools();
   const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const out = [];
-  const songs = /^(songs?|play)\s+(.+)/.exec(q);
-  const videos = /^(videos?|watch)\s+(.+)/.exec(q);
-  if (songs) out.push({ content: `songs:${songs[2]}`, description: `Find songs for <match>${esc(songs[2])}</match>` });
-  if (videos) out.push({ content: `videos:${videos[2]}`, description: `Watch videos for <match>${esc(videos[2])}</match>` });
-  if (/^https?:\/\//.test(q)) out.push({ content: `link:${text.trim()}`, description: 'Save this link as video or audio' });
   const words = q.split(/\s+/).filter(Boolean);
   if (words.length) {
     tools
@@ -142,11 +117,7 @@ chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
 });
 
 chrome.omnibox.onInputEntered.addListener(async (text) => {
-  const enc = encodeURIComponent;
   if (text.startsWith('tool:')) return openApp(`/tool/${text.slice(5)}`);
-  if (text.startsWith('songs:')) return openApp(`/tool/findSongs?q=${enc(text.slice(6))}`);
-  if (text.startsWith('videos:')) return openApp(`/tool/watchVideos?q=${enc(text.slice(7))}`);
-  if (text.startsWith('link:')) return openApp(`/tool/videoDownloader?url=${enc(text.slice(5))}`);
   // Free text: open the best matching tool, or the tools page.
   const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const tools = await loadTools();

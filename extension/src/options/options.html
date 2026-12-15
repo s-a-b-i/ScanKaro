@@ -13,31 +13,18 @@
       <p class="muted">Most tools run inside your browser and need nothing here.</p>
 
       <section>
-        <h2>Download service</h2>
-        <p class="muted">Video and song search, streaming and saving from YouTube, Instagram, TikTok and more go through a download service. Leave this empty to use the default one.</p>
-        <label for="url">Service address</label>
-        <input id="url" type="url" placeholder="https://scankaro.onrender.com" spellcheck="false" />
-        <div class="row">
-          <button id="save" class="btn">Save</button>
-          <button id="reset" class="ghost">Use the default</button>
-          <span id="msg" class="muted" role="status"></span>
-        </div>
-      </section>
-
-      <section>
         <h2>Shortcuts</h2>
         <ul>
           <li><kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> opens the DoItAll workbench in a full page. Change it at <code>chrome://extensions/shortcuts</code>.</li>
-          <li>Type <kbd>doitall</kbd> then <kbd>Tab</kbd> in the address bar: <em>merge pdf</em>, <em>songs tum hi ho</em>, or paste a video link.</li>
-          <li>Click the toolbar icon on any page for the page tools: save all images, video and audio, screenshots, page text, links and colors. Right-click a link or video to save it, or select text to find songs and videos for it.</li>
+          <li>Type <kbd>doitall</kbd> then <kbd>Tab</kbd> in the address bar, then a tool name like <em>merge pdf</em>.</li>
+          <li>Click the toolbar icon on any page for the page tools: save all images, screenshots, page text, links and colors.</li>
         </ul>
       </section>
 
       <section>
         <h2>Privacy</h2>
-        <p class="muted">PDFs, photos and scans are opened and processed on your device and are not uploaded. The extension needs no access to the pages you visit. Searches and downloads send only the words or link you give them to the download service.</p>
+        <p class="muted">PDFs, photos and scans are opened and processed on your device and are not uploaded. Finished files are saved to your Downloads folder. The extension has no access to the pages you visit until you click its icon, and sends nothing to any server. Only the translate tools send the text you give them to a translation service.</p>
       </section>
     </main>
-    <script src="options.js"></script>
-  </body>
+      </body>
 </html>

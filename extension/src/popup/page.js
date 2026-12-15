@@ -4,7 +4,6 @@ import { zip } from './zip.js';
 
 const TILES = [
   { id: 'images', icon: 'image', label: 'Images', note: 'Save every picture' },
-  { id: 'media', icon: 'smart_display', label: 'Video & audio', note: 'Find and save media' },
   { id: 'shot', icon: 'screenshot_monitor', label: 'Screenshot', note: 'Visible or full page' },
   { id: 'text', icon: 'article', label: 'Page text', note: 'Copy or save as .txt' },
   { id: 'links', icon: 'link', label: 'Links', note: 'List, filter, export' },
@@ -13,7 +12,7 @@ const TILES = [
   { id: 'offline', icon: 'download_for_offline', label: 'Save page', note: 'One file, works offline' },
 ];
 
-export async function renderPage(root, openWorkbench) {
+export async function renderPage(root) {
   const { tab, ok } = await activeTab();
   root.replaceChildren();
   if (!ok) {
@@ -37,7 +36,7 @@ export async function renderPage(root, openWorkbench) {
     const t = TILES.find((x) => x.id === id);
     const body = h('div.pg-body');
     view.replaceChildren(h('div.pg-top', {}, h('button.icon', { type: 'button', onclick: back, 'aria-label': 'Back', title: 'Back' }, icon('arrow_back')), h('strong', { text: t.label })), body);
-    try { await VIEWS[id](body, tab, host, openWorkbench); } catch (e) { body.replaceChildren(h('p.err', { text: `Could not do that on this page. ${e?.message || ''}` })); }
+    try { await VIEWS[id](body, tab, host); } catch (e) { body.replaceChildren(h('p.err', { text: `Could not do that on this page. ${e?.message || ''}` })); }
   }
 }
 
@@ -158,55 +157,6 @@ async function imagesView(body, tab, host) {
     h('div.bar.foot', {}, btnDl, btnZip, h('button.link', { type: 'button', onclick: () => copy(sel().map((i) => i.url).join('\n'), 'Links copied') }, 'Copy links'), h('span.grow'), status),
   );
   draw();
-}
-
-// ---------------------------------------------------------------- video and audio
-function collectMedia() {
-  const out = new Map();
-  const add = (raw, kind, extra = {}) => {
-    if (!raw) return;
-    let url;
-    try { url = new URL(raw, location.href).href; } catch { return; }
-    if (!out.has(url)) out.set(url, { url, kind, ...extra });
-  };
-  for (const v of document.querySelectorAll('video')) {
-    add(v.currentSrc || v.src, 'video', { duration: v.duration || 0, w: v.videoWidth, h: v.videoHeight });
-    for (const s of v.querySelectorAll('source')) add(s.src, 'video');
-  }
-  for (const a of document.querySelectorAll('audio')) {
-    add(a.currentSrc || a.src, 'audio', { duration: a.duration || 0 });
-    for (const s of a.querySelectorAll('source')) add(s.src, 'audio');
-  }
-  for (const a of document.querySelectorAll('a[href]')) {
-    if (/\.(mp4|webm|mkv|mov|m4v|mp3|m4a|aac|wav|ogg|opus|flac)(\?|#|$)/i.test(a.href)) add(a.href, /\.(mp3|m4a|aac|wav|ogg|opus|flac)(\?|#|$)/i.test(a.href) ? 'audio' : 'video');
-  }
-  for (const m of document.querySelectorAll('meta[property="og:video"],meta[property="og:video:url"],meta[property="og:audio"]')) add(m.content, m.getAttribute('property').includes('audio') ? 'audio' : 'video');
-  return [...out.values()];
-}
-
-const SITES = /(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|facebook\.com|fb\.watch|x\.com|twitter\.com|vimeo\.com|dailymotion\.com|reddit\.com|soundcloud\.com|twitch\.tv|pinterest\.[a-z.]+|linkedin\.com|bilibili\.com)$/i;
-
-async function mediaView(body, tab, host, openWorkbench) {
-  const items = (await inPage(tab.id, collectMedia)) || [];
-  body.replaceChildren();
-  let hostname = '';
-  try { hostname = new URL(tab.url).hostname; } catch {}
-  if (SITES.test(hostname))
-    body.append(h('div.hero', {}, icon('download'), h('div', {}, h('strong', { text: 'Save this page’s video or audio' }), h('small', { text: `${host} · pick quality, or audio only` })), h('button.btn', { type: 'button', onclick: () => openWorkbench(`/tool/videoDownloader?url=${encodeURIComponent(tab.url)}`) }, 'Open')));
-  const direct = items.filter((i) => /^https?:/.test(i.url));
-  const other = items.filter((i) => !/^https?:/.test(i.url));
-  if (!direct.length && !other.length && !SITES.test(hostname)) body.append(h('p.empty-line', { text: 'No video or audio found on this page.' }));
-  const row = (i) => {
-    const streamy = /\.m3u8|\.mpd/i.test(i.url);
-    const name = decodeURIComponent((i.url.split('?')[0].split('/').pop() || i.kind)).slice(0, 60) || i.kind;
-    return h('div.mrow', {}, icon(i.kind === 'audio' ? 'music_note' : 'movie'), h('div.mtext', {}, h('strong', { text: name }), h('small', { text: [i.kind, i.w ? `${i.w}×${i.h}` : '', i.duration ? `${Math.round(i.duration)} s` : '', streamy ? 'stream' : ''].filter(Boolean).join(' · ') })),
-      streamy
-        ? h('button.btn.alt', { type: 'button', onclick: () => openWorkbench(`/tool/videoDownloader?url=${encodeURIComponent(i.url)}`) }, 'Save')
-        : h('button.btn', { type: 'button', onclick: () => chrome.downloads.download({ url: i.url, filename: `DoItAll/${safeName(host)}/${safeName(name)}`, conflictAction: 'uniquify' }).then(() => toast('Saving…')).catch(() => toast('The site does not allow saving this file')) }, 'Save'),
-      h('button.icon', { type: 'button', title: 'Copy link', 'aria-label': 'Copy link', onclick: () => copy(i.url, 'Link copied') }, icon('content_copy')));
-  };
-  if (direct.length) body.append(h('div.list', {}, direct.map(row)));
-  if (other.length) body.append(h('p.muted', { text: `${other.length} more play from a protected stream on this page. Use the button above when the site is supported.` }));
 }
 
 // ---------------------------------------------------------------- screenshot
@@ -342,4 +292,4 @@ async function offlineView(body, tab, host) {
     } }, icon('download_for_offline'), 'Save this page'));
 }
 
-const VIEWS = { images: imagesView, media: mediaView, shot: shotView, text: textView, links: linksView, colors: colorsView, pdf: pdfView, offline: offlineView };
+const VIEWS = { images: imagesView, shot: shotView, text: textView, links: linksView, colors: colorsView, pdf: pdfView, offline: offlineView };
