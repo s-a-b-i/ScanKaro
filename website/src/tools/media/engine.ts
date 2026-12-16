@@ -5,12 +5,13 @@ import { toBlobURL } from '@ffmpeg/util';
 // Vite bundles the ffmpeg class worker into one file, so it works in dev and in the built site.
 import classWorkerURL from '@ffmpeg/ffmpeg/worker?worker&url';
 import { IN_EXTENSION, extUrl } from '../../lib/ext';
+import { EXT_BUILD } from '../../lib/build';
 
 const CORE_VERSION = '0.12.10';
-const CDNS = [
-  `https://unpkg.com/@ffmpeg/core@${CORE_VERSION}/dist/esm`,
-  `https://cdn.jsdelivr.net/npm/@ffmpeg/core@${CORE_VERSION}/dist/esm`,
-];
+// The extension never loads the engine from the web (Chrome does not allow remotely hosted code): it ships it.
+const CDNS = EXT_BUILD
+  ? []
+  : [`https://unpkg.com/@ffmpeg/core@${CORE_VERSION}/dist/esm`, `https://cdn.jsdelivr.net/npm/@ffmpeg/core@${CORE_VERSION}/dist/esm`];
 const WASM_SIZE_GUESS = 32 * 1024 * 1024;
 
 export const ENGINE_LOADING = 'Loading the video engine (first time only, about 30 MB)';
