@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import type { ToolMap } from '../types';
+import { EXT_BUILD } from '../../lib/build';
 
 const Convert = lazy(() => import('./Convert'));
 
@@ -7,7 +8,6 @@ const Convert = lazy(() => import('./Convert'));
 const tools: ToolMap = {
   enhance: lazy(() => import('./Enhance')),
   restorePhoto: lazy(() => import('./Restore')),
-  removeBackground: lazy(() => import('./RemoveBg')),
   crop: lazy(() => import('./Crop')),
   rotateAndFlip: lazy(() => import('./RotateFlip')),
   resize: lazy(() => import('./Resize')),
@@ -16,7 +16,6 @@ const tools: ToolMap = {
   watermarkImage: lazy(() => import('./Watermark')),
   addText: lazy(() => import('./AddText')),
   colorPicker: lazy(() => import('./ColorPicker')),
-  idPhotoMaker: lazy(() => import('./IdPhoto')),
   cardMaker: lazy(() => import('./CardMaker')),
   toJpg: Convert,
   toPng: Convert,
@@ -24,5 +23,11 @@ const tools: ToolMap = {
   pngToJpg: Convert,
   jpgToPng: Convert,
 };
+
+// Website only: they need the background-removal engine, which the extension build leaves out.
+if (!EXT_BUILD) {
+  tools.removeBackground = lazy(() => import('./RemoveBg'));
+  tools.idPhotoMaker = lazy(() => import('./IdPhoto'));
+}
 
 export default tools;
