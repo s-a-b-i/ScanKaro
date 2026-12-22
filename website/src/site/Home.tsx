@@ -39,9 +39,16 @@ export function Finder({ placeholder = 'Search 87 tools, like “merge PDF” or
     return () => window.removeEventListener('keydown', on);
   }, []);
 
+  const choose = (t: Tool) => {
+    setOpen(false);
+    setQ('');
+    input.current?.blur();
+    go(`/tool/${t.key}`);
+  };
+
   const openFirst = () => {
     const t = hits[sel] ?? hits[0];
-    if (t) go(`/tool/${t.key}`);
+    if (t) choose(t);
     else if (q.trim()) go('/tools');
   };
 
@@ -61,7 +68,11 @@ export function Finder({ placeholder = 'Search 87 tools, like “merge PDF” or
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onBlur={(e) => {
+            // Close only when focus leaves the search box. A press on a suggestion keeps focus (see onMouseDown below),
+            // so the list stays mounted until the click lands; a fixed delay dropped slow clicks and taps.
+            if (!e.currentTarget.closest('.finder')?.contains(e.relatedTarget as Node | null)) setOpen(false);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') setSel((s) => Math.min(s + 1, hits.length - 1));
             else if (e.key === 'ArrowUp') setSel((s) => Math.max(s - 1, 0));
@@ -74,10 +85,20 @@ export function Finder({ placeholder = 'Search 87 tools, like “merge PDF” or
         </button>
       </div>
       {open && q.trim() ? (
-        <div className="finder-list" role="listbox">
+        <div className="finder-list" role="listbox" onMouseDown={(e) => e.preventDefault()}>
           {hits.length ? (
             hits.map((t, i) => (
-              <a key={t.key} href={`#/tool/${t.key}`} className={i === sel ? 'on' : ''} onMouseEnter={() => setSel(i)}>
+              <a
+                key={t.key}
+                href={`#/tool/${t.key}`}
+                className={i === sel ? 'on' : ''}
+                onMouseEnter={() => setSel(i)}
+                onClick={(e) => {
+                  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return; // let new-tab clicks through
+                  e.preventDefault();
+                  choose(t);
+                }}
+              >
                 <Icon name={t.icon} /> {t.label}
                 <small>{SECTION_INFO[t.section].name}</small>
               </a>
