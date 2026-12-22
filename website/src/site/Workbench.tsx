@@ -5,6 +5,7 @@ import { POPULAR, SECTIONS, toolByKey, TOOLS, type Section } from '../data';
 
 const toolsIn = (s: Section) => TOOLS.filter((t) => t.section === s);
 import { useRoute } from '../lib/router';
+import { searchTools } from '../lib/search';
 import { useTheme } from '../lib/theme';
 import { Icon, ToastHost } from '../lib/ui';
 import ToolPage from './ToolPage';
@@ -26,11 +27,7 @@ export default function Workbench() {
   const tab: Section | 'Popular' = tool ? tool.section : ORDER.includes(parts[1] as Section) ? (parts[1] as Section) : 'Popular';
   const section = SECTIONS.find((s) => s.key === tab);
 
-  const found = useMemo(() => {
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return null;
-    return TOOLS.filter((t) => words.every((w) => `${t.label} ${t.desc} ${t.section}`.toLowerCase().includes(w)));
-  }, [query]);
+  const found = useMemo(() => (query.trim() ? searchTools(TOOLS, query, 40) : null), [query]);
 
   const grid = (list: typeof TOOLS) => (
     <div className="wb-grid">

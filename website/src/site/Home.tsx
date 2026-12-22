@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { APP, FAQ, SECTIONS, TOOLS, toolByKey, toolsIn, type Tool } from '../data';
 import { go } from '../lib/router';
+import { searchTools } from '../lib/search';
 import { resolvedTheme } from '../lib/theme';
 import { Icon } from '../lib/ui';
 import { POPULAR_TABS, SECTION_INFO } from './meta';
@@ -13,19 +14,7 @@ export function Finder({ placeholder = 'Search 87 tools, like “merge PDF” or
   const [open, setOpen] = useState(false);
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const hits = useMemo(() => {
-    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return [];
-    return TOOLS.map((t) => {
-      const hay = `${t.label} ${t.desc} ${SECTION_INFO[t.section].name}`.toLowerCase();
-      const all = words.every((w) => hay.includes(w));
-      return { t, score: all ? (t.label.toLowerCase().includes(words[0]) ? 2 : 1) : 0 };
-    })
-      .filter((x) => x.score)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 8)
-      .map((x) => x.t);
-  }, [q]);
+  const hits = useMemo(() => searchTools(TOOLS, q, 8), [q]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
