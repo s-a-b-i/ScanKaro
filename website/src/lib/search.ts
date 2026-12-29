@@ -72,6 +72,8 @@ const ALIASES: Record<string, string> = {
   excelViewer: 'xlsx csv spreadsheet open',
   videoToAudio: 'mp3 extract sound',
   saveAsMp3: 'convert audio song video',
+  profileDownloader: 'tiktok instagram youtube channel account user all videos bulk batch',
+  videoDownloader: 'save link tiktok instagram youtube facebook twitter reel',
   trimVideo: 'cut shorten clip',
   trimAudio: 'cut shorten song',
   compressVideo: 'shrink reduce smaller size',

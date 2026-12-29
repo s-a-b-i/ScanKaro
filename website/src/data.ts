@@ -116,6 +116,7 @@ export const TOOLS: Tool[] = [
   { key: 'changeResolution', label: 'Change resolution', desc: 'Save a video at 1080p, 720p or smaller', icon: 'hd', section: 'Video' },
   { key: 'videoThumbnail', label: 'Video thumbnail', desc: 'Save any frame as a picture', icon: 'photo_camera', section: 'Video' },
 
+  ...web([{ key: 'profileDownloader', label: 'Profile video downloader', desc: 'Find the videos of a TikTok or YouTube profile and save them', icon: 'groups', section: 'Video', isNew: true }]),
   ...web([{ key: 'videoDownloader', label: 'Video downloader', desc: 'Paste a link and save the video', icon: 'download', section: 'Video' }]),
 
 

@@ -143,3 +143,9 @@ export const searchMedia = (q: string, signal?: AbortSignal) => call<{ items: Fo
 
 /** Address the browser's audio/video element can play: the service streams it with seeking support. */
 export const streamUrl = (url: string, kind: 'audio' | 'video') => `${BASE}/stream?kind=${kind}&url=${encodeURIComponent(url)}`;
+
+export type ProfileItem = { id: string; url: string; title: string; duration: number; views: number; thumbnail: string };
+export type ProfileInfo = { title: string; uploader: string; site: string; items: ProfileItem[]; mayHaveMore: boolean };
+
+/** The public videos of a profile or channel (TikTok, YouTube and more). */
+export const getProfile = (url: string, limit: number, signal?: AbortSignal) => call<ProfileInfo>(`/profile?url=${encodeURIComponent(url)}&limit=${limit}`, undefined, signal);

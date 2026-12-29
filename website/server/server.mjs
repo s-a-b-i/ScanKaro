@@ -15,6 +15,7 @@
 // API (all under /api/dl):
 //   GET  /health                      -> { ok, version, ffmpeg }
 //   GET  /info?url=                   -> title, site, duration, thumbnail, video and audio options
+//   GET  /profile?url=&limit=         -> { title, uploader, site, items: [{ id, url, title, duration, views, thumbnail }], mayHaveMore }
 //   GET  /search?q=                   -> { items: [{ id, url, title, channel, duration, views, thumbnail }] }
 //   GET  /stream?url=&kind=audio|video -> the media itself (Range supported), for the in-page players
 //   POST /start  { url, kind, quality }  kind 'video' (quality = height) | 'audio' (quality 'mp3' | 'm4a')
@@ -345,6 +346,64 @@ const searchCache = new Map(); // query -> { at, items }
 const streamCache = new Map(); // key -> { at, url, type }
 const STREAM_TTL = 25 * 60 * 1000;
 
+// ---------------------------------------------------------------- profile listing (the videos of a public profile or channel)
+// Public pages only, no logins or cookies. Instagram does not show a profile's posts without a login, so listing it fails
+// there; the client then offers to paste the post links instead.
+const PROFILE_HOSTS = /(^|\.)(tiktok\.com|instagram\.com|youtube\.com|vimeo\.com|dailymotion\.com|soundcloud\.com|twitch\.tv|facebook\.com|x\.com|twitter\.com)$/i;
+const SINGLE_VIDEO = /(tiktok\.com\/@[^/]+\/(video|photo)\/|instagram\.com\/(p|reel|reels|tv)\/[^/]+|youtube\.com\/(watch|shorts\/|live\/)|youtu\.be\/|vimeo\.com\/\d+|dailymotion\.com\/video\/|(x|twitter)\.com\/[^/]+\/status\/)/i;
+const PROFILE_MAX = 60;
+const profileCache = new Map(); // url|limit -> { at, data }
+
+async function listProfile(rawUrl, limit) {
+  let u = new URL(rawUrl);
+  if (!PROFILE_HOSTS.test(u.hostname)) throw Object.assign(new Error('Profiles can be listed for TikTok, Instagram, YouTube, Vimeo, Dailymotion, SoundCloud, Twitch, Facebook and X.'), { status: 400 });
+  if (SINGLE_VIDEO.test(rawUrl)) throw Object.assign(new Error('That is a link to one video, not a profile. Use the Video downloader, or paste several links.'), { status: 400 });
+  // A YouTube channel page lists its tabs; the videos tab is what is wanted.
+  if (/youtube\.com$/i.test(u.hostname) && /^\/(@[^/]+|channel\/[^/]+|c\/[^/]+|user\/[^/]+)\/?$/.test(u.pathname)) u = new URL(u.pathname.replace(/\/?$/, '/videos'), u.origin);
+  const key = u.href + '|' + limit;
+  const hit = profileCache.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.data;
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 90_000);
+  let out;
+  try {
+    out = await run(['-J', '--flat-playlist', '--playlist-end', String(limit), '--no-warnings', '--skip-download', u.href], { signal: ac.signal });
+  } catch (e) {
+    if (ac.signal.aborted) throw Object.assign(new Error('Listing this profile took too long. Try again, or paste the video links instead.'), { status: 504 });
+    if (/instagram\.com$/i.test(u.hostname)) throw Object.assign(new Error('Instagram only shows a profile\'s posts to people who are logged in, and DoItAll never uses logins. Open the profile, copy the links of the reels or posts you want, and paste them in “Paste links”.'), { status: 422, instagram: true });
+    if (/Unable to extract|empty media|login|rate-limit|too many requests/i.test(String(e.message))) throw Object.assign(new Error('This profile could not be read. It may be private, empty, or the site is limiting requests right now. Try again in a minute.'), { status: 422 });
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  const data = JSON.parse(out);
+  const flat = (data.entries || []).flatMap((e) => (e && e._type === 'playlist' ? e.entries || [] : [e]));
+  const items = flat
+    .filter((e) => e && (e.url || e.webpage_url) && !e.is_live)
+    .map((e) => {
+      const thumbs = Array.isArray(e.thumbnails) ? e.thumbnails : [];
+      return {
+        id: String(e.id || e.url),
+        url: e.webpage_url || e.url,
+        title: String(e.title || e.description || 'Video').replace(/\s+/g, ' ').slice(0, 140),
+        duration: Number(e.duration) || 0,
+        views: Number(e.view_count) || 0,
+        thumbnail: e.thumbnail || thumbs[thumbs.length - 1]?.url || '',
+      };
+    })
+    .filter((e) => /^https?:/.test(e.url));
+  const result = {
+    title: String(data.title || data.uploader || data.channel || '').replace(/ - Videos$/, ''),
+    uploader: String(data.uploader || data.channel || data.uploader_id || ''),
+    site: u.hostname.replace(/^www\./, ''),
+    items,
+    mayHaveMore: items.length >= limit,
+  };
+  if (profileCache.size > 100) profileCache.clear();
+  profileCache.set(key, { at: Date.now(), data: result });
+  return result;
+}
+
 async function searchMedia(q) {
   const key = q.toLowerCase();
   const hit = searchCache.get(key);
@@ -465,6 +524,20 @@ const server = createServer(async (req, res) => {
       if (bad) return send(res, 400, { error: bad });
       const job = startJob({ url: body.url, kind: body.kind === 'audio' ? 'audio' : 'video', quality: String(body.quality || ''), title: String(body.title || '') });
       return send(res, 200, { id: job.id });
+    }
+
+    if (path === '/profile' && req.method === 'GET') {
+      if (limited(req)) return send(res, 429, { error: 'Too many requests. Wait a minute and try again.' });
+      const url = (u.searchParams.get('url') || '').trim();
+      const bad = badHost(url);
+      if (bad) return send(res, 400, { error: bad });
+      const limit = Math.max(1, Math.min(PROFILE_MAX, Number(u.searchParams.get('limit')) || 24));
+      try {
+        return send(res, 200, await listProfile(url, limit));
+      } catch (e) {
+        if (e && e.status) return send(res, e.status, { error: e.message });
+        throw e;
+      }
     }
 
     if (path === '/search' && req.method === 'GET') {

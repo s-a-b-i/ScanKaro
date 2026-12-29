@@ -36,7 +36,7 @@ export const SECTION_INFO: Record<Section, { name: string; short: string; blurb:
     name: 'Video tools',
     short: 'Video',
     blurb: 'Download videos from a link, then trim, compress, rotate or join them, make GIFs and pull out the sound.',
-    featured: ['watchVideos', 'videoDownloader', 'trimVideo', 'compressVideo'],
+    featured: ['profileDownloader', 'videoDownloader', 'trimVideo', 'compressVideo'],
   },
   Utilities: {
     name: 'Utilities',

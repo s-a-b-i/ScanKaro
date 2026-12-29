@@ -37,6 +37,7 @@ if (!EXT_BUILD) {
     watchVideos: lazy(() => import('./FindMedia')),
     videoPlayer: lazy(() => import('./VideoPlayer')),
     videoDownloader: Downloader,
+    profileDownloader: lazy(() => import('./ProfileDownloader')),
     pickTheQuality: Downloader,
     audioOnly: Downloader,
     shareToDownload: Downloader,
