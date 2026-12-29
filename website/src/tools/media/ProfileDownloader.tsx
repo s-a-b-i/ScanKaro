@@ -1,5 +1,6 @@
 // Profile downloader: find the public videos of a TikTok or YouTube profile (and more), pick the ones you want and save
-// them one after another. Instagram does not list a profile's posts without a login, so there you paste the links.
+// them one after another. Instagram is not offered as a profile (it shows a profile's posts only to logged-in people);
+// its links can be pasted in "Paste links".
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { ToolProps } from '../types';
 import { Button, Field, Icon, Note, Segmented, toast } from '../../lib/ui';
@@ -7,10 +8,9 @@ import { fmtTime } from './common';
 import { ServiceDown, getProfile, prepareSiteDownload, saveFromUrl, serviceDownText, type ProfileItem, type SiteInfo } from './dlService';
 import './profile.css';
 
-type Platform = 'tiktok' | 'instagram' | 'youtube' | 'link';
+type Platform = 'tiktok' | 'youtube' | 'link';
 const PLATFORMS: { value: Platform; label: string; icon: string; hint: string; sample: string }[] = [
   { value: 'tiktok', label: 'TikTok', icon: 'music_video', hint: '@username or a profile link', sample: '@khaby.lame' },
-  { value: 'instagram', label: 'Instagram', icon: 'photo_camera', hint: '@username or a profile link', sample: '@natgeo' },
   { value: 'youtube', label: 'YouTube', icon: 'smart_display', hint: '@handle or a channel link', sample: '@MrBeast' },
   { value: 'link', label: 'Other link', icon: 'link', hint: 'A profile link from Vimeo, Dailymotion, SoundCloud, Twitch, Facebook or X', sample: 'https://vimeo.com/username' },
 ];
@@ -22,7 +22,6 @@ function profileUrl(p: Platform, text: string): string {
   if (/^https?:\/\//i.test(t)) return t;
   const name = t.replace(/^@/, '').replace(/\/+$/, '');
   if (p === 'tiktok') return `https://www.tiktok.com/@${name}`;
-  if (p === 'instagram') return `https://www.instagram.com/${name}/`;
   if (p === 'youtube') return `https://www.youtube.com/@${name}/videos`;
   return t;
 }
@@ -68,7 +67,7 @@ export default function ProfileDownloader(_: ToolProps) {
       if (ac.signal.aborted) return;
       const msg = err instanceof ServiceDown ? err.message || serviceDownText() : err instanceof Error ? err.message : 'Could not read this profile.';
       setError(msg);
-      if (/instagram/i.test(msg) || platform === 'instagram') setIgHelp(true);
+      if (/instagram/i.test(msg)) setIgHelp(true);
     } finally {
       if (!ac.signal.aborted) setBusy(false);
     }
@@ -145,7 +144,7 @@ export default function ProfileDownloader(_: ToolProps) {
           <Icon name="error" />
           <div>
             <p>{error}</p>
-            {igHelp || platform === 'instagram' && error ? (
+            {igHelp ? (
               <Button small kind="ghost" icon="link" onClick={() => { setMode('links'); setError(''); setIgHelp(false); }}>Paste Instagram links instead</Button>
             ) : null}
           </div>
