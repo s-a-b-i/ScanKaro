@@ -248,7 +248,10 @@ function startJob({ url, kind, quality, title }) {
   const job = { id, dir, ctrl, state: 'downloading', percent: 0, label: 'Starting…', error: null, name: null, size: null, file: null, created: Date.now(), title };
   jobs.set(id, job);
 
-  const common = ['--no-playlist', '--no-warnings', '--newline', '--no-mtime', '--restrict-filenames', '--max-filesize', MAX_FILESIZE, '--ffmpeg-location', tools.ffmpeg, '-o', join(dir, 'media.%(ext)s')];
+  // yt-dlp wants a real path here. Given a bare `ffmpeg` it carries on without ffmpeg and leaves video and sound unmerged,
+  // so when ffmpeg is on PATH let yt-dlp find it by itself.
+  const ffmpegArgs = existsSync(tools.ffmpeg) ? ['--ffmpeg-location', tools.ffmpeg] : [];
+  const common = ['--no-playlist', '--no-warnings', '--newline', '--no-mtime', '--restrict-filenames', '--max-filesize', MAX_FILESIZE, ...ffmpegArgs, '-o', join(dir, 'media.%(ext)s')];
   let args;
   if (kind === 'audio') {
     args = quality === 'm4a' ? ['-f', 'ba[ext=m4a]/ba/b', '-x', '--audio-format', 'm4a'] : ['-f', 'ba/b', '-x', '--audio-format', 'mp3', '--audio-quality', '192K'];
@@ -276,7 +279,8 @@ function startJob({ url, kind, quality, title }) {
     },
   })
     .then(() => {
-      const f = readdirSync(dir).filter((x) => x.startsWith('media.') && !x.endsWith('.part') && !/\.(f\d+|temp)\./.test(x));
+      // Only the finished media.<ext>. Unmerged parts are media.f<format id>.<ext> (Instagram ids look like dash-123v).
+      const f = readdirSync(dir).filter((x) => /^media\.\w+$/.test(x) && !x.endsWith('.part'));
       const pickFile = f.sort((a, b) => statSync(join(dir, b)).size - statSync(join(dir, a)).size)[0];
       if (!pickFile) throw new Error('The download finished but no file was made.');
       const ext = pickFile.split('.').pop();
